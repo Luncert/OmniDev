@@ -1,0 +1,3 @@
+# Service process ownership belongs to the CLI Tool, not the Desktop App
+
+Service child processes are owned by the CLI Tool, not the Desktop App. The CLI Tool is a long-running MCP stdio server that Claude Code spawns and holds open for the duration of the session — this makes it a natural process owner. The Desktop App is a Tauri GUI; having it own processes would require a separate IPC channel for Claude Code to reach them, adding complexity. Instead, the CLI Tool owns processes, captures their stdout/stderr, and forwards Log Streams and state changes to the Desktop App over HTTP. The Desktop App is purely a display layer.
