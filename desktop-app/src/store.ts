@@ -57,6 +57,25 @@ export function setConnectionStatus(status: ConnectionStatus) {
   setState("connectionStatus", status);
 }
 
+export function handleReset() {
+  setState(
+    produce((s) => {
+      s.services = {};
+      // Unbind all panes — they'll be rebound when snapshot arrives
+      for (const tab of s.tabs) {
+        for (const pane of tab.panes) {
+          pane.serviceId = null;
+        }
+      }
+      // Keep only one pane per tab
+      for (const tab of s.tabs) {
+        tab.panes = [{ id: crypto.randomUUID(), serviceId: null }];
+        tab.page = 0;
+      }
+    })
+  );
+}
+
 export function handleSnapshotEvent(serviceId: string, newState: ServiceState, timestamp: number, command?: string) {
   setState(
     produce((s) => {

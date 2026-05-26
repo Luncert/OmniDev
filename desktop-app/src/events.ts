@@ -6,6 +6,7 @@ import {
   handleCreateTab,
   handleSplitPane,
   handleBindPane,
+  handleReset,
   setConnectionStatus,
 } from "./store";
 
@@ -34,6 +35,10 @@ export async function startEventListener() {
     setConnectionStatus("connected");
 
     switch (data.type) {
+      case "reset":
+        handleReset();
+        break;
+
       case "log":
         if (data.serviceId && data.line != null) {
           handleLogEvent(data.serviceId, data.line);

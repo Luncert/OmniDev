@@ -10,6 +10,9 @@ serviceManager.on('log', (event) => logChannel.push(event));
 serviceManager.on('state', (event) => logChannel.push(event));
 
 logChannel.onConnect = () => {
+  // Reset desktop app store first so stale services from a previous CLI
+  // session don't linger (they can't be stopped/restarted if CLI restarted).
+  logChannel.push({ type: 'reset' });
   for (const event of serviceManager.getSnapshot()) {
     logChannel.push(event);
   }
