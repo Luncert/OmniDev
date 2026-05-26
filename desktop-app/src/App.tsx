@@ -4,8 +4,8 @@ import { startEventListener } from "./events";
 import PaneView from "./components/PaneView";
 import "./App.css";
 
-const MIN_PANE_W = 800;
-const MIN_PANE_H = 600;
+const MIN_PANE_W = 480;
+const MIN_PANE_H = 300;
 
 const App: Component = () => {
   let gridRef: HTMLDivElement | undefined;
