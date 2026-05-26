@@ -53,6 +53,12 @@ export interface ServiceManager {
   emit(event: 'state', e: StateEvent): boolean;
 }
 
+function killGroup(child: ChildProcess, signal: NodeJS.Signals = 'SIGTERM') {
+  try {
+    if (child.pid !== undefined) process.kill(-child.pid, signal);
+  } catch { /* already exited */ }
+}
+
 export class ServiceManager extends EventEmitter {
   readonly #services = new Map<string, ServiceEntry>();
 
@@ -62,7 +68,7 @@ export class ServiceManager extends EventEmitter {
       throw new Error(`Service '${id}' is already running`);
     }
 
-    const child = spawn(command, { shell: true, env: process.env });
+    const child = spawn(command, { shell: true, env: process.env, detached: true });
     const entry: ServiceEntry = { process: child, state: 'running', startedAt: Date.now(), command };
     this.#services.set(id, entry);
 
@@ -159,7 +165,7 @@ export class ServiceManager extends EventEmitter {
     const entry = this.#services.get(id);
     if (!entry) throw new Error(`Service '${id}' not found`);
     if (!entry.process) throw new Error(`Service '${id}' is not running`);
-    entry.process.kill('SIGTERM');
+    killGroup(entry.process);
   }
 
   restart(id: string, command?: string): void {
@@ -168,7 +174,7 @@ export class ServiceManager extends EventEmitter {
     if (!cmd) throw new Error(`Service '${id}' not found`);
     if (entry?.process) {
       entry.process.once('exit', () => { void this.run(id, cmd); });
-      entry.process.kill('SIGTERM');
+      killGroup(entry.process);
     } else {
       void this.run(id, cmd);
     }
@@ -195,7 +201,7 @@ export class ServiceManager extends EventEmitter {
         const child = entry.process;
         waits.push(new Promise<void>((resolve) => {
           child.once('exit', () => resolve());
-          try { child.kill('SIGTERM'); } catch { resolve(); }
+          killGroup(child);
         }));
       }
     }
