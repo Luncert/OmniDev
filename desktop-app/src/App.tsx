@@ -1,5 +1,5 @@
 import { Component, For, Show, onMount } from "solid-js";
-import { state, setActiveTab } from "./store";
+import { state, setActiveTab, removePane } from "./store";
 import { startEventListener } from "./events";
 import PaneView from "./components/PaneView";
 import "./App.css";
@@ -47,6 +47,7 @@ const App: Component = () => {
                 paneId={pane.id}
                 serviceId={pane.serviceId}
                 paneCount={activeTab()!.panes.length}
+                onRemove={() => removePane(pane.id)}
               />
             )}
           </For>

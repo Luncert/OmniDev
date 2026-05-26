@@ -7,6 +7,7 @@ interface Props {
   paneId: string;
   serviceId: string | null;
   paneCount: number;
+  onRemove: () => void;
 }
 
 const CONTROL_PORT = 7001;
@@ -71,7 +72,16 @@ const PaneView: Component<Props> = (props) => {
     <div class="pane" style={{ flex: "1", "min-width": "0", "min-height": "0" }}>
       {/* Header */}
       <div class="pane-header">
-        <Show when={service()} fallback={<span class="pane-unbound">Unbound — waiting for service…</span>}>
+        <Show when={service()} fallback={
+          <div style={{ display: "flex", "align-items": "center", gap: "8px", width: "100%" }}>
+            <span class="pane-unbound">Unbound — waiting for service…</span>
+            <Show when={props.paneCount > 1}>
+              <button class="pane-btn pane-btn--close" onClick={props.onRemove} title="Remove pane" style={{ "margin-left": "auto" }}>
+                ✕
+              </button>
+            </Show>
+          </div>
+        }>
           <span class="pane-service-id">{props.serviceId}</span>
           <span class={`state-badge state-badge--${service()!.state}`}>{service()!.state}</span>
           <Show when={service()!.crashCount > 0}>
@@ -94,6 +104,11 @@ const PaneView: Component<Props> = (props) => {
                 onClick={() => controlRequest("restart")}
               >
                 {restartInFlight() ? "…" : "↺"}
+              </button>
+            </Show>
+            <Show when={props.paneCount > 1}>
+              <button class="pane-btn pane-btn--close" onClick={props.onRemove} title="Remove pane">
+                ✕
               </button>
             </Show>
           </div>

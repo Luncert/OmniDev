@@ -144,6 +144,20 @@ export function handleBindPane(paneId: string, serviceId: string) {
   );
 }
 
+export function removePane(paneId: string) {
+  setState(
+    produce((s) => {
+      for (const tab of s.tabs) {
+        const idx = tab.panes.findIndex((p) => p.id === paneId);
+        if (idx !== -1 && tab.panes.length > 1) {
+          tab.panes.splice(idx, 1);
+          break;
+        }
+      }
+    })
+  );
+}
+
 export function setActiveTab(tabId: string) {
   setState("activeTabId", tabId);
 }
