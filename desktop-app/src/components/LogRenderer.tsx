@@ -56,8 +56,12 @@ const LogRenderer: Component<Props> = (props) => {
     const st = containerRef.scrollTop;
     const sh = containerRef.scrollHeight;
     const ch = containerRef.clientHeight;
-    setScrollTop(st);
-    setAutoScroll(sh - st - ch < 4);
+    const atBottom = sh - st - ch < 4;
+    setAutoScroll(atBottom);
+    // When at bottom, pin scrollTop signal to maximum so win() renders the
+    // tail and bottomPad stays 0. Avoids a scrollHeight shrink that would
+    // cause the browser to bounce scrollTop upward.
+    setScrollTop(atBottom ? sh - ch : st);
   }
 
   const visibleLines = () => {
