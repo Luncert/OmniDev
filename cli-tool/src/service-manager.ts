@@ -23,6 +23,12 @@ export interface StateEvent {
   timestamp: number;
 }
 
+export interface RunResult {
+  exitCode: number | null;
+  signal: string | null;
+  tailLines: string[];  // last N lines of output (stdout+stderr combined)
+}
+
 export interface ServiceManager {
   on(event: 'log', listener: (e: LogEvent) => void): this;
   on(event: 'state', listener: (e: StateEvent) => void): this;
@@ -33,7 +39,7 @@ export interface ServiceManager {
 export class ServiceManager extends EventEmitter {
   readonly #services = new Map<string, ServiceEntry>();
 
-  run(id: string, command: string): void {
+  run(id: string, command: string): Promise<RunResult> {
     const existing = this.#services.get(id);
     if (existing?.state === 'running') {
       throw new Error(`Service '${id}' is already running`);
@@ -45,19 +51,29 @@ export class ServiceManager extends EventEmitter {
 
     this.emit('state', { type: 'state', serviceId: id, state: 'running', timestamp: Date.now() });
 
+    const tail: string[] = [];
+    const TAIL_SIZE = 20;
+
     const emitLines = (chunk: Buffer) => {
       for (const line of chunk.toString().split('\n')) {
-        if (line) this.emit('log', { type: 'log', serviceId: id, line });
+        if (line) {
+          this.emit('log', { type: 'log', serviceId: id, line });
+          tail.push(line);
+          if (tail.length > TAIL_SIZE) tail.shift();
+        }
       }
     };
     child.stdout?.on('data', emitLines);
     child.stderr?.on('data', emitLines);
 
-    child.on('exit', (code: number | null, signal: NodeJS.Signals | null) => {
-      const state: ServiceState = code === 0 || signal === 'SIGTERM' ? 'stopped' : 'crashed';
-      entry.state = state;
-      entry.process = null;
-      this.emit('state', { type: 'state', serviceId: id, state, timestamp: Date.now() });
+    return new Promise((resolve) => {
+      child.on('exit', (code: number | null, signal: NodeJS.Signals | null) => {
+        const state: ServiceState = code === 0 || signal === 'SIGTERM' ? 'stopped' : 'crashed';
+        entry.state = state;
+        entry.process = null;
+        this.emit('state', { type: 'state', serviceId: id, state, timestamp: Date.now() });
+        resolve({ exitCode: code, signal, tailLines: [...tail] });
+      });
     });
   }
 
@@ -73,10 +89,10 @@ export class ServiceManager extends EventEmitter {
     if (!entry) throw new Error(`Service '${id}' not found`);
     const { command } = entry;
     if (entry.process) {
-      entry.process.once('exit', () => this.run(id, command));
+      entry.process.once('exit', () => { void this.run(id, command); });
       entry.process.kill('SIGTERM');
     } else {
-      this.run(id, command);
+      void this.run(id, command);
     }
   }
 }

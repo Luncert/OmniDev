@@ -13,10 +13,19 @@ export function createMcpServer(serviceManager: ServiceManager, logChannel: LogC
     { id: z.string(), command: z.string() },
     async ({ id, command }) => {
       try {
-        serviceManager.run(id, command);
-        return { content: [{ type: "text" as const, text: `Process '${id}' started.` }] };
+        const result = await serviceManager.run(id, command);
+        const { exitCode, signal, tailLines } = result;
+        const succeeded = exitCode === 0 || signal === 'SIGTERM';
+        const summary = succeeded
+          ? `Process '${id}' finished (exit ${exitCode}).`
+          : `Process '${id}' failed (exit ${exitCode ?? signal}).`;
+        const output = tailLines.length > 0 ? `\n${tailLines.join('\n')}` : '';
+        return {
+          content: [{ type: 'text' as const, text: summary + output }],
+          isError: !succeeded,
+        };
       } catch (err) {
-        return { content: [{ type: "text" as const, text: (err as Error).message }], isError: true };
+        return { content: [{ type: 'text' as const, text: (err as Error).message }], isError: true };
       }
     },
   );
