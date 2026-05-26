@@ -1,15 +1,27 @@
-import { Component, For, Show, onMount, onCleanup, createSignal } from "solid-js";
+import { Component, For, Show, onMount, onCleanup, createSignal, createEffect } from "solid-js";
 import { state, setActiveTab, setTabPage, removePane } from "./store";
 import { startEventListener } from "./events";
 import PaneView from "./components/PaneView";
 import "./App.css";
 
 const MIN_PANE_W = 280;
-const MIN_PANE_H = 200;
 
 const App: Component = () => {
   let gridRef: HTMLDivElement | undefined;
-  const [gridLayout, setGridLayout] = createSignal({ cols: 0, rows: 0 });
+  const [gridSize, setGridSize] = createSignal({ w: 0, h: 0 });
+  const [gridLayout, setGridLayout] = createSignal({ cols: 1, rows: 1 });
+
+  // recompute layout whenever container size OR pane count changes
+  createEffect(() => {
+    const { w, h } = gridSize();
+    if (w === 0 || h === 0) return;
+    const paneCount = activeTab()?.panes.length ?? 1;
+    const maxCols = Math.max(1, Math.floor(w / MIN_PANE_W));
+    const cols = Math.min(paneCount, maxCols);
+    const rows = Math.ceil(paneCount / cols);
+    const prev = gridLayout();
+    if (cols !== prev.cols || rows !== prev.rows) setGridLayout({ cols, rows });
+  });
 
   onMount(() => {
     startEventListener();
@@ -18,13 +30,11 @@ const App: Component = () => {
     const measure = () => {
       const w = gridRef!.clientWidth;
       const h = gridRef!.clientHeight;
-      const cols = Math.max(1, Math.floor(w / MIN_PANE_W));
-      const rows = Math.max(1, Math.floor(h / MIN_PANE_H));
-      const prev = gridLayout();
-      if (cols !== prev.cols || rows !== prev.rows) setGridLayout({ cols, rows });
+      const prev = gridSize();
+      if (w !== prev.w || h !== prev.h) setGridSize({ w, h });
     };
 
-    measure(); // read immediately on mount
+    measure();
     const ro = new ResizeObserver(measure);
     ro.observe(gridRef);
     onCleanup(() => ro.disconnect());
@@ -32,16 +42,12 @@ const App: Component = () => {
 
   const activeTab = () => state.tabs.find((t) => t.id === state.activeTabId) ?? state.tabs[0];
 
-  const perPage = () => {
-    const { cols, rows } = gridLayout();
-    return cols > 0 && rows > 0 ? cols * rows : null;
-  };
+  const perPage = () => gridLayout().cols * gridLayout().rows;
 
   const totalPages = () => {
-    const pp = perPage();
     const tab = activeTab();
-    if (!pp || !tab || tab.panes.length === 0) return 1;
-    return Math.ceil(tab.panes.length / pp);
+    if (!tab || tab.panes.length === 0) return 1;
+    return Math.ceil(tab.panes.length / perPage());
   };
 
   const currentPage = () => {
@@ -51,11 +57,10 @@ const App: Component = () => {
   };
 
   const pagePanes = () => {
-    const pp = perPage();
     const tab = activeTab();
-    if (!pp || !tab) return [];
-    const start = currentPage() * pp;
-    return tab.panes.slice(start, start + pp);
+    if (!tab) return [];
+    const start = currentPage() * perPage();
+    return tab.panes.slice(start, start + perPage());
   };
 
   return (
@@ -107,15 +112,15 @@ const App: Component = () => {
         ref={gridRef}
         class="pane-grid"
         style={{
-          "grid-template-columns": `repeat(${Math.max(1, gridLayout().cols)}, 1fr)`,
-          "grid-template-rows": `repeat(${Math.max(1, gridLayout().rows)}, 1fr)`,
+          "grid-template-columns": `repeat(${gridLayout().cols}, 1fr)`,
+          "grid-template-rows": `repeat(${gridLayout().rows}, 1fr)`,
         }}
       >
         <Show
           when={activeTab() && activeTab()!.panes.length > 0}
           fallback={<div class="empty-state">Waiting for Claude Code to start services…</div>}
         >
-          <For each={perPage() ? pagePanes() : activeTab()!.panes}>
+          <For each={pagePanes()}>
             {(pane) => (
               <PaneView
                 paneId={pane.id}

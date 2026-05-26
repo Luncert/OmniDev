@@ -175,10 +175,10 @@ describe("handleSplitPane", () => {
 describe("handleBindPane", () => {
   it("binds a pane to a service", () => {
     handleCreateTab("BindTab");
-    const tabId = state.activeTabId;
-    const paneId = state.tabs.find(t => t.id === tabId)!.panes[0].id;
+    const tab = () => state.tabs.find(t => t.name === "BindTab")!;
+    const paneId = tab().panes[0].id;
     handleBindPane(paneId, "my-service");
-    const pane = state.tabs.find(t => t.id === tabId)!.panes.find(p => p.id === paneId);
+    const pane = tab().panes.find(p => p.id === paneId);
     expect(pane!.serviceId).toBe("my-service");
   });
 });

@@ -1,7 +1,7 @@
 import { Component, createSignal, createEffect, onMount, onCleanup, For } from "solid-js";
 import { RUN_SEPARATOR } from "../store";
 import { parseAnsi } from "../ansi";
-import { computeWindow, ROW_HEIGHT } from "../virtualWindow";
+import { computeWindow } from "../virtualWindow";
 
 interface Props {
   lines: string[];
