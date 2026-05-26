@@ -81,6 +81,27 @@ export function createMcpServer(serviceManager: ServiceManager, logChannel: LogC
   );
 
   server.tool(
+    "omnidev_list",
+    "List all processes currently tracked by this OmniDev MCP server, with their state and command. Call this before starting a process to avoid duplicates, or to find the id of a running process.",
+    {},
+    async () => {
+      const services = serviceManager.listServices();
+      if (services.length === 0) {
+        return { content: [{ type: "text" as const, text: "No processes tracked." }] };
+      }
+      const now = Date.now();
+      const lines = services.map(({ id, state, command, startedAt }) => {
+        const uptimeSec = Math.floor((now - startedAt) / 1000);
+        const h = Math.floor(uptimeSec / 3600).toString().padStart(2, "0");
+        const m = Math.floor((uptimeSec % 3600) / 60).toString().padStart(2, "0");
+        const s = (uptimeSec % 60).toString().padStart(2, "0");
+        return `${id}  [${state}]  uptime=${h}:${m}:${s}  cmd=${command}`;
+      });
+      return { content: [{ type: "text" as const, text: lines.join("\n") }] };
+    },
+  );
+
+  server.tool(
     "omnidev_create_tab",
     "Create a new named Tab in the Desktop App. Use this when the user asks to open a new tab or create a new workspace tab.",
     { name: z.string() },
