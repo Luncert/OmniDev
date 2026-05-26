@@ -1,0 +1,1440 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>OmniDev</title>
+    <style>
+      /* ─── Design tokens (spec §8) ─────────────────────────────────────── */
+      :root {
+        --color-bg: #0e0e0e;
+        --color-surface: #1a1a1a;
+        --color-surface-2: #222222;
+        --color-border: #2e2e2e;
+        --color-text-primary: #e8e8e8;
+        --color-text-secondary: #888888;
+        --color-state-running: #22c55e;
+        --color-state-stopped: #6b7280;
+        --color-state-crashed: #ef4444;
+        --color-accent: #6366f1;
+        --font-mono: "JetBrains Mono", "Fira Code", ui-monospace, Menlo, monospace;
+        --font-ui: system-ui, -apple-system, sans-serif;
+      }
+
+      /* ─── Reset & base ────────────────────────────────────────────────── */
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: var(--color-bg);
+        color: var(--color-text-primary);
+        font-family: var(--font-ui);
+        font-size: 13px;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      /* ─── App shell ───────────────────────────────────────────────────── */
+      #app {
+        display: flex;
+        flex-direction: column;
+        width: 100%;
+        height: 100%;
+      }
+
+      /* ─── Title bar / Tab bar ─────────────────────────────────────────── */
+      #titlebar {
+        display: flex;
+        align-items: stretch;
+        height: 40px;
+        background: var(--color-surface);
+        border-bottom: 1px solid var(--color-border);
+        flex-shrink: 0;
+        /* macOS traffic-light region — drag area */
+        -webkit-app-region: drag;
+        user-select: none;
+      }
+
+      #traffic-lights {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 0 14px;
+        flex-shrink: 0;
+        -webkit-app-region: no-drag;
+      }
+      .tl {
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        opacity: 0.8;
+      }
+      .tl-close {
+        background: #ff5f57;
+      }
+      .tl-min {
+        background: #febc2e;
+      }
+      .tl-max {
+        background: #28c840;
+      }
+
+      #tab-bar {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        padding: 0 8px;
+        overflow-x: auto;
+        overflow-y: hidden;
+        scrollbar-width: none;
+        -webkit-app-region: no-drag;
+      }
+      #tab-bar::-webkit-scrollbar {
+        display: none;
+      }
+
+      .tab {
+        display: flex;
+        align-items: center;
+        height: 28px;
+        padding: 0 14px;
+        border-radius: 6px;
+        color: var(--color-text-secondary);
+        font-size: 12px;
+        font-weight: 500;
+        white-space: nowrap;
+        max-width: 160px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        cursor: pointer;
+        flex-shrink: 0;
+        transition:
+          background 0.12s,
+          color 0.12s;
+        -webkit-app-region: no-drag;
+      }
+      .tab:hover {
+        background: rgba(255, 255, 255, 0.06);
+        color: var(--color-text-primary);
+      }
+      .tab.active {
+        background: rgba(99, 102, 241, 0.18);
+        color: var(--color-text-primary);
+        box-shadow: inset 0 -2px 0 var(--color-accent);
+      }
+
+      /* crash badge on tab (post-MVP note — added for demo richness) */
+      .tab .tab-crash-badge {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: var(--color-state-crashed);
+        color: #fff;
+        font-size: 9px;
+        font-weight: 700;
+        margin-left: 6px;
+        flex-shrink: 0;
+      }
+
+      #conn-status {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 0 14px;
+        font-size: 11px;
+        color: var(--color-text-secondary);
+        flex-shrink: 0;
+        -webkit-app-region: no-drag;
+        cursor: pointer;
+        user-select: none;
+      }
+      .conn-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        flex-shrink: 0;
+        transition: background 0.3s;
+      }
+      .conn-dot.connected {
+        background: var(--color-state-running);
+      }
+      .conn-dot.reconnecting {
+        background: #f59e0b;
+      }
+      .conn-dot.disconnected {
+        background: var(--color-state-crashed);
+      }
+
+      /* ─── Pane grid ───────────────────────────────────────────────────── */
+      #pane-grid {
+        flex: 1;
+        display: flex;
+        overflow: hidden;
+        min-height: 0;
+      }
+
+      .pane-col {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+      }
+      .pane-col + .pane-col {
+        border-left: 1px solid var(--color-border);
+      }
+      .pane-row + .pane-row {
+        border-top: 1px solid var(--color-border);
+      }
+
+      /* ─── Pane ────────────────────────────────────────────────────────── */
+      .pane {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        position: relative;
+      }
+
+      /* Pane header */
+      .pane-header {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 38px;
+        padding: 0 12px;
+        background: var(--color-surface);
+        border-bottom: 1px solid var(--color-border);
+        flex-shrink: 0;
+      }
+      .pane-service-id {
+        font-weight: 700;
+        font-size: 12px;
+        color: var(--color-text-primary);
+        letter-spacing: 0.01em;
+      }
+      .state-badge {
+        display: inline-flex;
+        align-items: center;
+        height: 18px;
+        padding: 0 7px;
+        border-radius: 999px;
+        font-size: 10px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+      }
+      .state-badge.running {
+        background: rgba(34, 197, 94, 0.15);
+        color: var(--color-state-running);
+      }
+      .state-badge.stopped {
+        background: rgba(107, 114, 128, 0.15);
+        color: var(--color-state-stopped);
+      }
+      .state-badge.crashed {
+        background: rgba(239, 68, 68, 0.15);
+        color: var(--color-state-crashed);
+      }
+
+      .crash-count {
+        display: flex;
+        align-items: center;
+        gap: 3px;
+        font-size: 11px;
+        color: var(--color-state-crashed);
+        font-variant-numeric: tabular-nums;
+      }
+      .crash-count svg {
+        opacity: 0.7;
+      }
+
+      .pane-spacer {
+        flex: 1;
+      }
+
+      .pane-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 28px;
+        height: 28px;
+        border-radius: 5px;
+        border: 1px solid var(--color-border);
+        background: transparent;
+        color: var(--color-text-secondary);
+        cursor: pointer;
+        transition:
+          background 0.12s,
+          color 0.12s,
+          border-color 0.12s;
+        flex-shrink: 0;
+      }
+      .pane-btn:hover:not([disabled]) {
+        background: rgba(255, 255, 255, 0.07);
+        color: var(--color-text-primary);
+        border-color: rgba(255, 255, 255, 0.15);
+      }
+      .pane-btn[disabled] {
+        opacity: 0.35;
+        cursor: not-allowed;
+      }
+      .pane-btn.btn-stop:hover:not([disabled]) {
+        border-color: rgba(239, 68, 68, 0.4);
+        color: var(--color-state-crashed);
+      }
+      .pane-btn.btn-restart:hover:not([disabled]) {
+        border-color: rgba(99, 102, 241, 0.4);
+        color: var(--color-accent);
+      }
+
+      /* spinner */
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      .spinner {
+        width: 12px;
+        height: 12px;
+        border: 2px solid rgba(255, 255, 255, 0.15);
+        border-top-color: var(--color-accent);
+        border-radius: 50%;
+        animation: spin 0.6s linear infinite;
+      }
+
+      /* Log renderer */
+      .pane-log {
+        flex: 1;
+        overflow-y: auto;
+        overflow-x: hidden;
+        padding: 8px 12px;
+        font-family: var(--font-mono);
+        font-size: 13px;
+        line-height: 1.55;
+        color: #d4d4d4;
+        background: var(--color-bg);
+        position: relative;
+        scrollbar-width: thin;
+        scrollbar-color: #333 transparent;
+        min-height: 0;
+      }
+      .pane-log::-webkit-scrollbar {
+        width: 6px;
+      }
+      .pane-log::-webkit-scrollbar-thumb {
+        background: #333;
+        border-radius: 3px;
+      }
+
+      .log-line {
+        display: flex;
+        gap: 10px;
+        white-space: pre-wrap;
+        word-break: break-all;
+      }
+      .log-ts {
+        color: #555;
+        flex-shrink: 0;
+      }
+      .log-lvl-info {
+        color: #6366f1;
+      }
+      .log-lvl-warn {
+        color: #f59e0b;
+      }
+      .log-lvl-error {
+        color: #ef4444;
+      }
+      .log-lvl-debug {
+        color: #555;
+      }
+      .log-msg {
+        color: #d4d4d4;
+        flex: 1;
+      }
+
+      /* Empty state placeholder */
+      .pane-placeholder {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--color-text-secondary);
+        font-size: 13px;
+        background: var(--color-bg);
+      }
+
+      /* Jump to bottom button */
+      .jump-btn {
+        position: absolute;
+        bottom: 10px;
+        right: 14px;
+        display: none;
+        align-items: center;
+        gap: 5px;
+        height: 28px;
+        padding: 0 10px;
+        border-radius: 5px;
+        background: rgba(99, 102, 241, 0.85);
+        color: #fff;
+        font-size: 11px;
+        font-weight: 500;
+        font-family: var(--font-ui);
+        border: none;
+        cursor: pointer;
+        z-index: 10;
+        transition: background 0.12s;
+      }
+      .jump-btn:hover {
+        background: var(--color-accent);
+      }
+      .jump-btn.visible {
+        display: flex;
+      }
+
+      /* Crash overlay */
+      .crash-overlay {
+        display: none;
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        z-index: 20;
+        background: rgba(239, 68, 68, 0.12);
+        border-bottom: 1px solid rgba(239, 68, 68, 0.4);
+        padding: 7px 12px;
+        align-items: center;
+        gap: 10px;
+        font-size: 12px;
+        color: #fca5a5;
+        font-weight: 500;
+        backdrop-filter: blur(4px);
+      }
+      .crash-overlay.visible {
+        display: flex;
+      }
+      .crash-overlay .overlay-restart-btn {
+        height: 22px;
+        padding: 0 10px;
+        border-radius: 4px;
+        background: rgba(239, 68, 68, 0.25);
+        border: 1px solid rgba(239, 68, 68, 0.5);
+        color: #fca5a5;
+        font-size: 11px;
+        font-weight: 600;
+        font-family: var(--font-ui);
+        cursor: pointer;
+        transition: background 0.12s;
+      }
+      .crash-overlay .overlay-restart-btn:hover {
+        background: rgba(239, 68, 68, 0.4);
+      }
+
+      /* Pane footer */
+      .pane-footer {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        height: 26px;
+        padding: 0 12px;
+        background: var(--color-surface);
+        border-top: 1px solid var(--color-border);
+        font-size: 11px;
+        color: var(--color-text-secondary);
+        flex-shrink: 0;
+        font-variant-numeric: tabular-nums;
+      }
+      .footer-event {
+        flex: 1;
+      }
+      .footer-uptime {
+        color: var(--color-state-running);
+        font-family: var(--font-mono);
+        font-size: 11px;
+      }
+      .footer-history-btn {
+        background: none;
+        border: none;
+        color: var(--color-text-secondary);
+        font-size: 11px;
+        font-family: var(--font-ui);
+        cursor: pointer;
+        padding: 2px 4px;
+        border-radius: 3px;
+        transition:
+          color 0.12s,
+          background 0.12s;
+        white-space: nowrap;
+      }
+      .footer-history-btn:hover {
+        color: var(--color-text-primary);
+        background: rgba(255, 255, 255, 0.06);
+      }
+
+      /* ─── State History Panel ─────────────────────────────────────────── */
+      .history-panel {
+        position: absolute;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        width: 300px;
+        background: #161616;
+        border-left: 1px solid var(--color-border);
+        display: flex;
+        flex-direction: column;
+        transform: translateX(100%);
+        transition: transform 0.2s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+        z-index: 30;
+      }
+      .history-panel.open {
+        transform: translateX(0);
+      }
+
+      .history-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 10px 14px;
+        border-bottom: 1px solid var(--color-border);
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--color-text-primary);
+        flex-shrink: 0;
+      }
+      .history-close-btn {
+        background: none;
+        border: none;
+        color: var(--color-text-secondary);
+        font-size: 16px;
+        line-height: 1;
+        cursor: pointer;
+        padding: 2px 4px;
+        border-radius: 3px;
+        transition: color 0.12s;
+      }
+      .history-close-btn:hover {
+        color: var(--color-text-primary);
+      }
+
+      .history-table {
+        flex: 1;
+        overflow-y: auto;
+        scrollbar-width: thin;
+        scrollbar-color: #333 transparent;
+      }
+      .history-table::-webkit-scrollbar {
+        width: 4px;
+      }
+      .history-table::-webkit-scrollbar-thumb {
+        background: #333;
+        border-radius: 2px;
+      }
+
+      .history-row {
+        display: grid;
+        grid-template-columns: 72px 72px 1fr;
+        gap: 8px;
+        align-items: center;
+        padding: 8px 14px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+        font-size: 11px;
+        font-variant-numeric: tabular-nums;
+      }
+      .history-row:hover {
+        background: rgba(255, 255, 255, 0.03);
+      }
+      .h-ts {
+        color: var(--color-text-secondary);
+        font-family: var(--font-mono);
+      }
+      .h-event {
+        font-weight: 600;
+      }
+      .h-event.started {
+        color: var(--color-state-running);
+      }
+      .h-event.stopped {
+        color: var(--color-state-stopped);
+      }
+      .h-event.crashed {
+        color: var(--color-state-crashed);
+      }
+      .h-dur {
+        color: var(--color-text-secondary);
+        font-size: 10px;
+      }
+
+      /* ─── Toast system ────────────────────────────────────────────────── */
+      #toast-container {
+        position: fixed;
+        bottom: 20px;
+        right: 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        z-index: 100;
+        pointer-events: none;
+      }
+      .toast {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 14px;
+        border-radius: 7px;
+        background: #2a2a2a;
+        border: 1px solid var(--color-border);
+        color: var(--color-text-primary);
+        font-size: 12px;
+        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+        pointer-events: auto;
+        max-width: 320px;
+        animation: toast-in 0.18s ease-out forwards;
+      }
+      .toast.error {
+        border-color: rgba(239, 68, 68, 0.4);
+      }
+      .toast.error .toast-icon {
+        color: var(--color-state-crashed);
+      }
+      @keyframes toast-in {
+        from {
+          opacity: 0;
+          transform: translateY(6px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+      @keyframes toast-out {
+        from {
+          opacity: 1;
+          transform: translateY(0);
+        }
+        to {
+          opacity: 0;
+          transform: translateY(6px);
+        }
+      }
+      .toast.dismissing {
+        animation: toast-out 0.18s ease-in forwards;
+      }
+
+      /* ─── Empty / initial state ───────────────────────────────────────── */
+      #initial-state {
+        display: none;
+        flex: 1;
+        align-items: center;
+        justify-content: center;
+        flex-direction: column;
+        gap: 12px;
+        color: var(--color-text-secondary);
+        font-size: 13px;
+      }
+      #initial-state.visible {
+        display: flex;
+      }
+      .initial-icon {
+        font-size: 32px;
+        margin-bottom: 4px;
+        opacity: 0.4;
+      }
+
+      /* ─── Demo control bar (hidden from product, for prototype use) ─── */
+      /* NOTE: In production this entire block and the #demo-bar element are removed.
+   It's here only so the reviewer can trigger state transitions during review. */
+      #demo-bar {
+        position: fixed;
+        top: 50px;
+        right: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        z-index: 90;
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 0.2s;
+      }
+      #demo-bar:hover {
+        opacity: 1;
+        pointer-events: auto;
+      }
+      #demo-bar::before {
+        content: "Demo controls";
+        font-size: 10px;
+        color: #444;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        font-family: var(--font-ui);
+        padding-left: 2px;
+      }
+      .demo-btn {
+        height: 24px;
+        padding: 0 10px;
+        border-radius: 4px;
+        background: rgba(30, 30, 30, 0.95);
+        border: 1px solid #333;
+        color: #888;
+        font-size: 10px;
+        font-family: var(--font-ui);
+        cursor: pointer;
+        text-align: left;
+        transition:
+          color 0.1s,
+          border-color 0.1s;
+        white-space: nowrap;
+      }
+      .demo-btn:hover {
+        color: #ccc;
+        border-color: #555;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <!-- Title bar / Tab bar -->
+      <div id="titlebar">
+        <div id="traffic-lights">
+          <div class="tl tl-close"></div>
+          <div class="tl tl-min"></div>
+          <div class="tl tl-max"></div>
+        </div>
+
+        <div id="tab-bar">
+          <!-- Tabs injected by JS -->
+        </div>
+
+        <!-- Connection status (top-right, outside tab bar) -->
+        <div id="conn-status" title="Click to cycle connection state (demo)">
+          <div class="conn-dot connected" id="conn-dot"></div>
+          <span id="conn-label"></span>
+        </div>
+      </div>
+
+      <!-- Pane grid -->
+      <div id="pane-grid">
+        <!-- Panes injected by JS -->
+      </div>
+    </div>
+
+    <!-- Toast container -->
+    <div id="toast-container"></div>
+
+    <!-- Demo hover controls (production would remove this) -->
+    <div id="demo-bar">
+      <button class="demo-btn" onclick="demoAddTab()">＋ Add tab</button>
+      <button class="demo-btn" onclick="demoSplitPane()">⊞ Split pane (V)</button>
+      <button class="demo-btn" onclick="demoCrashService(0)">💥 Crash svc-0</button>
+      <button class="demo-btn" onclick="demoRestartService(0)">↺ Restart svc-0</button>
+      <button class="demo-btn" onclick="cycleConnState()">⇄ Cycle connection</button>
+      <button class="demo-btn" onclick="showToast('Failed to stop api-server', 'error')">⚠ Toast error</button>
+    </div>
+
+    <script>
+      (function () {
+        "use strict";
+
+        /* ── State model ─────────────────────────────────────────────── */
+        const state = {
+          connState: "connected", // connected | reconnecting | disconnected
+          tabs: [
+            { id: "tab-main", label: "Main", active: true },
+            { id: "tab-workers", label: "Workers", active: false },
+            { id: "tab-dev", label: "Dev", active: false },
+          ],
+          // Pane tree for active tab: columns of rows
+          // Each pane: { id, serviceId, state, crashCount, logs, history, startedAt, autoScroll, historyOpen }
+          panes: null, // built below
+        };
+
+        // Build initial pane state
+        function makeService(id, svcState, crashCount) {
+          const now = Date.now();
+          const startedAt = now - Math.floor(Math.random() * 300_000);
+          const history = [{ ts: new Date(startedAt).toTimeString().slice(0, 8), event: "started", dur: null }];
+          if (crashCount > 0) {
+            const crashAt = now - 30_000;
+            history.unshift({
+              ts: new Date(crashAt).toTimeString().slice(0, 8),
+              event: "crashed",
+              dur: "ran for 00:04:12",
+            });
+            if (crashCount > 1) {
+              const prev = new Date(crashAt - 120_000);
+              history.push({ ts: prev.toTimeString().slice(0, 8), event: "crashed", dur: "ran for 00:01:48" });
+              history.push({
+                ts: new Date(prev.getTime() - 300_000).toTimeString().slice(0, 8),
+                event: "started",
+                dur: null,
+              });
+            }
+          }
+          return {
+            id: "pane-" + id,
+            serviceId: id,
+            state: svcState,
+            crashCount,
+            logs: generateSeedLogs(id, svcState),
+            history,
+            startedAt: svcState === "running" ? startedAt : null,
+            autoScroll: true,
+            historyOpen: false,
+            stopInFlight: false,
+            restartInFlight: false,
+          };
+        }
+
+        function generateSeedLogs(svcId, svcState) {
+          const lines = [];
+          const now = new Date();
+          const levels = ["INFO", "INFO", "INFO", "DEBUG", "WARN", "ERROR"];
+          const messages = {
+            "api-server": [
+              ["INFO", "Server listening on :8080"],
+              ["INFO", "Connected to database pool (size=10)"],
+              ["INFO", "GET /health 200 1ms"],
+              ["DEBUG", "Cache hit ratio 0.91"],
+              ["INFO", "GET /api/v1/jobs 200 4ms"],
+              ["INFO", "POST /api/v1/run 202 11ms"],
+              ["WARN", "Rate limit approaching for client 192.168.1.42 (87/100)"],
+              ["INFO", "GET /api/v1/status 200 2ms"],
+              ["DEBUG", "GC pause 1.4ms"],
+              ["INFO", "GET /api/v1/jobs 200 3ms"],
+              ["INFO", "WebSocket connected: client-7fa2"],
+            ],
+            "file-watcher": [
+              ["INFO", "Watching /workspace/src (recursive)"],
+              ["INFO", "Change detected: src/components/App.tsx"],
+              ["INFO", "Rebuild triggered"],
+              ["WARN", "Slow rebuild: 4120ms (threshold: 3000ms)"],
+              ["INFO", "Rebuild complete: 4120ms, 42 modules"],
+              ["INFO", "Hot update pushed to 3 clients"],
+              ["DEBUG", "inotify events: 14"],
+              ["INFO", "Change detected: src/styles/main.css"],
+              ["INFO", "Rebuild triggered"],
+              ["INFO", "Rebuild complete: 820ms, 1 module"],
+            ],
+          };
+          const msgList = messages[svcId] || [
+            ["INFO", "Service started"],
+            ["INFO", "Initializing modules"],
+            ["DEBUG", "Config loaded from env"],
+            ["INFO", "Ready"],
+          ];
+          const baseTime = new Date(now.getTime() - msgList.length * 3500);
+          for (let i = 0; i < msgList.length; i++) {
+            const t = new Date(baseTime.getTime() + i * 3500);
+            lines.push({ ts: t.toTimeString().slice(0, 8), level: msgList[i][0], msg: msgList[i][1] });
+          }
+          if (svcState === "crashed") {
+            lines.push({
+              ts: new Date(now.getTime() - 1000).toTimeString().slice(0, 8),
+              level: "ERROR",
+              msg: "Unhandled exception: ECONNREFUSED 127.0.0.1:5432",
+            });
+            lines.push({
+              ts: new Date(now.getTime() - 500).toTimeString().slice(0, 8),
+              level: "ERROR",
+              msg: "Process exited with code 1",
+            });
+          }
+          return lines;
+        }
+
+        // Initial pane layout: two columns
+        const pane0 = makeService("api-server", "running", 0);
+        const pane1 = makeService("file-watcher", "crashed", 2);
+        state.panes = [[pane0], [pane1]]; // columns of rows
+
+        /* ── DOM helpers ─────────────────────────────────────────────── */
+        const $ = (sel, ctx = document) => ctx.querySelector(sel);
+        const $$ = (sel, ctx = document) => Array.from(ctx.querySelectorAll(sel));
+
+        /* ── Render tab bar ──────────────────────────────────────────── */
+        function renderTabs() {
+          const bar = $("#tab-bar");
+          bar.innerHTML = "";
+          state.tabs.forEach((tab) => {
+            const hasCrash = state.panes
+              .flat()
+              .some((p) => p.state === "crashed" && state.tabs.find((t) => t.active)?.id !== tab.id);
+            const el = document.createElement("div");
+            el.className = "tab" + (tab.active ? " active" : "");
+            el.dataset.tabId = tab.id;
+            el.title = tab.label;
+
+            const labelSpan = document.createElement("span");
+            labelSpan.textContent = tab.label.length > 20 ? tab.label.slice(0, 19) + "…" : tab.label;
+            el.appendChild(labelSpan);
+
+            // Crash badge on inactive tab with crashed panes
+            // (Post-MVP consideration, included for completeness)
+            if (!tab.active && tab._hasCrash) {
+              const badge = document.createElement("span");
+              badge.className = "tab-crash-badge";
+              badge.textContent = "1";
+              el.appendChild(badge);
+            }
+
+            el.addEventListener("click", () => activateTab(tab.id));
+            bar.appendChild(el);
+          });
+        }
+
+        function activateTab(id) {
+          state.tabs.forEach((t) => (t.active = t.id === id));
+          renderTabs();
+        }
+
+        /* ── Render pane grid ────────────────────────────────────────── */
+        function renderPaneGrid() {
+          const grid = $("#pane-grid");
+          grid.innerHTML = "";
+
+          if (!state.panes || state.panes.flat().length === 0) {
+            const ph = document.createElement("div");
+            ph.className = "pane-placeholder";
+            ph.textContent = "Waiting for Claude Code to start services…";
+            grid.appendChild(ph);
+            return;
+          }
+
+          state.panes.forEach((col, ci) => {
+            const colEl = document.createElement("div");
+            colEl.className = "pane-col";
+            col.forEach((pane, ri) => {
+              if (ri > 0) {
+                colEl.lastChild.classList.add("pane-row");
+              }
+              const paneEl = buildPaneEl(pane);
+              colEl.appendChild(paneEl);
+            });
+            grid.appendChild(colEl);
+          });
+        }
+
+        function buildPaneEl(pane) {
+          const el = document.createElement("div");
+          el.className = "pane";
+          el.id = pane.id;
+
+          /* Header */
+          const header = document.createElement("div");
+          header.className = "pane-header";
+
+          const idLabel = document.createElement("span");
+          idLabel.className = "pane-service-id";
+          idLabel.textContent = pane.serviceId;
+          header.appendChild(idLabel);
+
+          const badge = document.createElement("span");
+          badge.className = "state-badge " + pane.state;
+          badge.textContent = pane.state;
+          header.appendChild(badge);
+
+          if (pane.crashCount >= 1) {
+            const cc = document.createElement("span");
+            cc.className = "crash-count";
+            cc.innerHTML = `<svg width="10" height="10" viewBox="0 0 10 10" fill="none"><path d="M2 2l6 6M8 2l-6 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>${pane.crashCount}`;
+            header.appendChild(cc);
+          }
+
+          const spacer = document.createElement("span");
+          spacer.className = "pane-spacer";
+          header.appendChild(spacer);
+
+          // Stop button
+          const stopBtn = document.createElement("button");
+          stopBtn.className = "pane-btn btn-stop";
+          stopBtn.title = "Stop service";
+          stopBtn.style.display = pane.state === "running" ? "inline-flex" : "none";
+          stopBtn.disabled = pane.stopInFlight || state.connState !== "connected";
+          if (pane.stopInFlight) {
+            const sp = document.createElement("div");
+            sp.className = "spinner";
+            stopBtn.appendChild(sp);
+          } else {
+            stopBtn.innerHTML = `<svg width="12" height="12" viewBox="0 0 12 12" fill="none"><rect x="2" y="2" width="8" height="8" rx="1.5" fill="currentColor"/></svg>`;
+          }
+          stopBtn.addEventListener("click", () => handleStop(pane));
+          header.appendChild(stopBtn);
+
+          // Restart button
+          const restartBtn = document.createElement("button");
+          restartBtn.className = "pane-btn btn-restart";
+          restartBtn.title = "Restart service";
+          restartBtn.style.display = pane.state === "stopped" || pane.state === "crashed" ? "inline-flex" : "none";
+          restartBtn.disabled = pane.restartInFlight || state.connState !== "connected";
+          if (pane.restartInFlight) {
+            const sp = document.createElement("div");
+            sp.className = "spinner";
+            restartBtn.appendChild(sp);
+          } else {
+            restartBtn.innerHTML = `<svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M2.5 6.5A4 4 0 0 1 9 3.5L10 2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M10.5 6.5A4 4 0 0 1 4 9.5L3 11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><polyline points="9,2 10,2 10,4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><polyline points="4,11 3,11 3,9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+          }
+          restartBtn.addEventListener("click", () => handleRestart(pane));
+          header.appendChild(restartBtn);
+
+          el.appendChild(header);
+
+          /* Log area wrapper (relative for overlay) */
+          const logWrap = document.createElement("div");
+          logWrap.style.cssText =
+            "flex:1;display:flex;flex-direction:column;position:relative;min-height:0;overflow:hidden;";
+
+          /* Crash overlay */
+          const crashOverlay = document.createElement("div");
+          crashOverlay.className = "crash-overlay" + (pane.state === "crashed" ? " visible" : "");
+          crashOverlay.innerHTML = `⚠ Service crashed`;
+          const overlayRestartBtn = document.createElement("button");
+          overlayRestartBtn.className = "overlay-restart-btn";
+          overlayRestartBtn.textContent = "Restart";
+          overlayRestartBtn.addEventListener("click", () => handleRestart(pane));
+          crashOverlay.appendChild(overlayRestartBtn);
+          logWrap.appendChild(crashOverlay);
+
+          /* Log renderer */
+          const logEl = document.createElement("div");
+          logEl.className = "pane-log";
+          logEl.id = pane.id + "-log";
+          pane.logs.forEach((line) => logEl.appendChild(makeLogLine(line)));
+          logWrap.appendChild(logEl);
+
+          /* Jump to bottom */
+          const jumpBtn = document.createElement("button");
+          jumpBtn.className = "jump-btn";
+          jumpBtn.innerHTML = `<svg width="10" height="10" viewBox="0 0 10 10" fill="none"><path d="M2 4l3 3 3-3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg> Jump to bottom`;
+          jumpBtn.addEventListener("click", () => {
+            pane.autoScroll = true;
+            jumpBtn.classList.remove("visible");
+            logEl.scrollTop = logEl.scrollHeight;
+          });
+          logWrap.appendChild(jumpBtn);
+
+          // Scroll listener
+          logEl.addEventListener("scroll", () => {
+            const atBottom = logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 30;
+            if (!atBottom) {
+              pane.autoScroll = false;
+              jumpBtn.classList.add("visible");
+            } else {
+              pane.autoScroll = true;
+              jumpBtn.classList.remove("visible");
+            }
+          });
+
+          el.appendChild(logWrap);
+
+          /* Footer */
+          const footer = document.createElement("div");
+          footer.className = "pane-footer";
+
+          const fEvent = document.createElement("span");
+          fEvent.className = "footer-event";
+          fEvent.id = pane.id + "-fevent";
+          fEvent.textContent = getLastEventText(pane);
+          footer.appendChild(fEvent);
+
+          const fUptime = document.createElement("span");
+          fUptime.className = "footer-uptime";
+          fUptime.id = pane.id + "-uptime";
+          fUptime.style.display = pane.state === "running" ? "" : "none";
+          footer.appendChild(fUptime);
+
+          const fHistBtn = document.createElement("button");
+          fHistBtn.className = "footer-history-btn";
+          fHistBtn.id = pane.id + "-histbtn";
+          fHistBtn.textContent = `History (${pane.history.length} events)`;
+          fHistBtn.addEventListener("click", () => toggleHistory(pane));
+          footer.appendChild(fHistBtn);
+
+          el.appendChild(footer);
+
+          /* History panel */
+          const histPanel = buildHistoryPanel(pane);
+          el.appendChild(histPanel);
+
+          // Scroll log to bottom on initial render
+          requestAnimationFrame(() => {
+            logEl.scrollTop = logEl.scrollHeight;
+          });
+
+          return el;
+        }
+
+        function makeLogLine({ ts, level, msg }) {
+          const div = document.createElement("div");
+          div.className = "log-line";
+          const tsEl = document.createElement("span");
+          tsEl.className = "log-ts";
+          tsEl.textContent = ts;
+          const lvlEl = document.createElement("span");
+          lvlEl.className = "log-lvl-" + level.toLowerCase();
+          lvlEl.textContent = level.padEnd(5);
+          const msgEl = document.createElement("span");
+          msgEl.className = "log-msg";
+          msgEl.textContent = msg;
+          div.appendChild(tsEl);
+          div.appendChild(lvlEl);
+          div.appendChild(msgEl);
+          return div;
+        }
+
+        function buildHistoryPanel(pane) {
+          const panel = document.createElement("div");
+          panel.className = "history-panel" + (pane.historyOpen ? " open" : "");
+          panel.id = pane.id + "-hist";
+
+          const hdr = document.createElement("div");
+          hdr.className = "history-header";
+          const title = document.createElement("span");
+          title.textContent = "State History";
+          hdr.appendChild(title);
+          const closeBtn = document.createElement("button");
+          closeBtn.className = "history-close-btn";
+          closeBtn.innerHTML = "×";
+          closeBtn.addEventListener("click", () => toggleHistory(pane));
+          hdr.appendChild(closeBtn);
+          panel.appendChild(hdr);
+
+          const table = document.createElement("div");
+          table.className = "history-table";
+          table.id = pane.id + "-hist-table";
+          renderHistoryRows(pane, table);
+          panel.appendChild(table);
+
+          // Escape key closes
+          document.addEventListener("keydown", (e) => {
+            if (e.key === "Escape" && pane.historyOpen) toggleHistory(pane);
+          });
+
+          return panel;
+        }
+
+        function renderHistoryRows(pane, tableEl) {
+          tableEl.innerHTML = "";
+          pane.history.forEach((ev) => {
+            const row = document.createElement("div");
+            row.className = "history-row";
+            row.innerHTML = `
+      <span class="h-ts">${ev.ts}</span>
+      <span class="h-event ${ev.event}">${ev.event}</span>
+      <span class="h-dur">${ev.dur || "—"}</span>
+    `;
+            tableEl.appendChild(row);
+          });
+        }
+
+        function toggleHistory(pane) {
+          pane.historyOpen = !pane.historyOpen;
+          const panel = document.getElementById(pane.id + "-hist");
+          if (panel) panel.classList.toggle("open", pane.historyOpen);
+          const btn = document.getElementById(pane.id + "-histbtn");
+          if (btn) btn.textContent = `History (${pane.history.length} events)`;
+        }
+
+        function getLastEventText(pane) {
+          if (!pane.history.length) return "";
+          const ev = pane.history[0];
+          const label = ev.event === "started" ? "Started" : ev.event === "crashed" ? "Crashed" : "Stopped";
+          return `${label} ${ev.ts}`;
+        }
+
+        /* ── Service actions ─────────────────────────────────────────── */
+        function handleStop(pane) {
+          if (pane.stopInFlight || state.connState !== "connected") return;
+          pane.stopInFlight = true;
+          refreshPane(pane);
+
+          setTimeout(() => {
+            pane.stopInFlight = false;
+            const wasRunning = pane.state === "running";
+            if (wasRunning) {
+              const ts = new Date().toTimeString().slice(0, 8);
+              pane.history.unshift({
+                ts,
+                event: "stopped",
+                dur: "ran for " + formatDur(pane.startedAt ? Date.now() - pane.startedAt : 0),
+              });
+              pane.state = "stopped";
+              pane.startedAt = null;
+              appendLog(pane, { ts, level: "INFO", msg: "Service stopped by user" });
+            }
+            refreshPane(pane);
+          }, 800);
+        }
+
+        function handleRestart(pane) {
+          if (pane.restartInFlight || state.connState !== "connected") return;
+          pane.restartInFlight = true;
+          refreshPane(pane);
+
+          setTimeout(() => {
+            pane.restartInFlight = false;
+            const ts = new Date().toTimeString().slice(0, 8);
+            pane.history.unshift({ ts, event: "started", dur: pane.state === "crashed" ? null : "was stopped for 0s" });
+            pane.state = "running";
+            pane.startedAt = Date.now();
+            appendLog(pane, { ts, level: "INFO", msg: "Service restarted" });
+            appendLog(pane, { ts, level: "INFO", msg: "Listening on :8080" });
+            refreshPane(pane);
+          }, 1000);
+        }
+
+        function appendLog(pane, line) {
+          pane.logs.push(line);
+          if (pane.logs.length > 10000) pane.logs.shift();
+
+          const logEl = document.getElementById(pane.id + "-log");
+          if (!logEl) return;
+          const lineEl = makeLogLine(line);
+          logEl.appendChild(lineEl);
+          if (pane.autoScroll) {
+            logEl.scrollTop = logEl.scrollHeight;
+          }
+        }
+
+        function refreshPane(pane) {
+          const el = document.getElementById(pane.id);
+          if (!el) return;
+
+          // Update badge
+          const badge = el.querySelector(".state-badge");
+          if (badge) {
+            badge.className = "state-badge " + pane.state;
+            badge.textContent = pane.state;
+          }
+
+          // Crash overlay
+          const overlay = el.querySelector(".crash-overlay");
+          if (overlay) overlay.classList.toggle("visible", pane.state === "crashed");
+
+          // Stop btn
+          const stopBtn = el.querySelector(".btn-stop");
+          if (stopBtn) {
+            stopBtn.style.display = pane.state === "running" ? "inline-flex" : "none";
+            stopBtn.disabled = pane.stopInFlight || state.connState !== "connected";
+            stopBtn.innerHTML = "";
+            if (pane.stopInFlight) {
+              const sp = document.createElement("div");
+              sp.className = "spinner";
+              stopBtn.appendChild(sp);
+            } else {
+              stopBtn.innerHTML = `<svg width="12" height="12" viewBox="0 0 12 12" fill="none"><rect x="2" y="2" width="8" height="8" rx="1.5" fill="currentColor"/></svg>`;
+            }
+          }
+
+          // Restart btn
+          const restartBtn = el.querySelector(".btn-restart");
+          if (restartBtn) {
+            restartBtn.style.display = pane.state === "stopped" || pane.state === "crashed" ? "inline-flex" : "none";
+            restartBtn.disabled = pane.restartInFlight || state.connState !== "connected";
+            restartBtn.innerHTML = "";
+            if (pane.restartInFlight) {
+              const sp = document.createElement("div");
+              sp.className = "spinner";
+              restartBtn.appendChild(sp);
+            } else {
+              restartBtn.innerHTML = `<svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M2.5 6.5A4 4 0 0 1 9 3.5L10 2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M10.5 6.5A4 4 0 0 1 4 9.5L3 11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><polyline points="9,2 10,2 10,4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><polyline points="4,11 3,11 3,9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+            }
+          }
+
+          // Footer event
+          const fevt = document.getElementById(pane.id + "-fevent");
+          if (fevt) fevt.textContent = getLastEventText(pane);
+
+          // Footer uptime visibility
+          const uptime = document.getElementById(pane.id + "-uptime");
+          if (uptime) uptime.style.display = pane.state === "running" ? "" : "none";
+
+          // History rows
+          const histTable = document.getElementById(pane.id + "-hist-table");
+          if (histTable) renderHistoryRows(pane, histTable);
+
+          // History btn
+          const histBtn = document.getElementById(pane.id + "-histbtn");
+          if (histBtn) histBtn.textContent = `History (${pane.history.length} events)`;
+
+          // Crash count
+          const cc = el.querySelector(".crash-count");
+          if (pane.crashCount >= 1 && !cc) {
+            const newCc = document.createElement("span");
+            newCc.className = "crash-count";
+            newCc.innerHTML = `<svg width="10" height="10" viewBox="0 0 10 10" fill="none"><path d="M2 2l6 6M8 2l-6 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>${pane.crashCount}`;
+            const headerEl = el.querySelector(".pane-header");
+            if (headerEl) headerEl.insertBefore(newCc, headerEl.querySelector(".pane-spacer"));
+          } else if (cc) {
+            cc.innerHTML = `<svg width="10" height="10" viewBox="0 0 10 10" fill="none"><path d="M2 2l6 6M8 2l-6 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>${pane.crashCount}`;
+            cc.style.display = pane.crashCount >= 1 ? "" : "none";
+          }
+        }
+
+        /* ── Uptime ticker ───────────────────────────────────────────── */
+        function formatDur(ms) {
+          const s = Math.floor(ms / 1000);
+          const h = Math.floor(s / 3600);
+          const m = Math.floor((s % 3600) / 60);
+          const sec = s % 60;
+          return `${pad(h)}:${pad(m)}:${pad(sec)}`;
+        }
+        function pad(n) {
+          return n < 10 ? "0" + n : "" + n;
+        }
+
+        function tickUptime() {
+          state.panes.flat().forEach((pane) => {
+            if (pane.state === "running" && pane.startedAt) {
+              const el = document.getElementById(pane.id + "-uptime");
+              if (el) el.textContent = "up " + formatDur(Date.now() - pane.startedAt);
+            }
+          });
+        }
+        setInterval(tickUptime, 1000);
+
+        /* ── Log streaming simulation ────────────────────────────────── */
+        const logMessages = [
+          ["INFO", "GET /api/v1/jobs 200 3ms"],
+          ["INFO", "POST /api/v1/run 202 8ms"],
+          ["DEBUG", "Heartbeat ok"],
+          ["INFO", "GET /health 200 1ms"],
+          ["WARN", "Slow query detected: 180ms (threshold: 100ms)"],
+          ["INFO", "WebSocket ping/pong: client-7fa2"],
+          ["DEBUG", "Cache eviction: 3 entries"],
+          ["INFO", "Change detected: src/utils/format.ts"],
+          ["INFO", "Rebuild complete: 640ms, 2 modules"],
+          ["INFO", "Hot update pushed to 2 clients"],
+          ["DEBUG", "inotify events: 6"],
+        ];
+        let logMsgIdx = 0;
+
+        function streamLogs() {
+          state.panes.flat().forEach((pane) => {
+            if (pane.state === "running") {
+              const entry = logMessages[logMsgIdx % logMessages.length];
+              appendLog(pane, {
+                ts: new Date().toTimeString().slice(0, 8),
+                level: entry[0],
+                msg: entry[1],
+              });
+            }
+          });
+          logMsgIdx++;
+        }
+        setInterval(streamLogs, 2400);
+
+        /* ── Connection status ───────────────────────────────────────── */
+        const connStates = ["connected", "reconnecting", "disconnected"];
+        function renderConnStatus() {
+          const dot = document.getElementById("conn-dot");
+          const label = document.getElementById("conn-label");
+          dot.className = "conn-dot " + state.connState;
+          if (state.connState === "connected") {
+            label.textContent = "";
+          } else if (state.connState === "reconnecting") {
+            label.textContent = "Reconnecting…";
+          } else {
+            label.textContent = "CLI Tool offline";
+          }
+          // Disable all stop/restart buttons when disconnected
+          state.panes.flat().forEach((pane) => {
+            const el = document.getElementById(pane.id);
+            if (!el) return;
+            el.querySelectorAll(".pane-btn").forEach((btn) => {
+              if (state.connState !== "connected") btn.disabled = true;
+              else {
+                if (btn.classList.contains("btn-stop")) btn.disabled = pane.stopInFlight;
+                if (btn.classList.contains("btn-restart")) btn.disabled = pane.restartInFlight;
+              }
+            });
+          });
+        }
+
+        function cycleConnState() {
+          const idx = connStates.indexOf(state.connState);
+          state.connState = connStates[(idx + 1) % connStates.length];
+          renderConnStatus();
+        }
+        document.getElementById("conn-status").addEventListener("click", cycleConnState);
+
+        /* ── Toast system ────────────────────────────────────────────── */
+        function showToast(msg, type = "default") {
+          const container = document.getElementById("toast-container");
+          const toast = document.createElement("div");
+          toast.className = "toast " + type;
+          if (type === "error") {
+            toast.innerHTML = `<span class="toast-icon">⚠</span><span>${msg}</span>`;
+          } else {
+            toast.innerHTML = `<span>${msg}</span>`;
+          }
+          container.appendChild(toast);
+          setTimeout(() => {
+            toast.classList.add("dismissing");
+            setTimeout(() => toast.remove(), 200);
+          }, 4000);
+        }
+
+        /* ── Demo helpers ────────────────────────────────────────────── */
+        let tabCounter = 4;
+        function demoAddTab() {
+          const label = "tab-" + tabCounter;
+          state.tabs.push({ id: "tab-" + tabCounter, label: "Session " + tabCounter, active: false });
+          tabCounter++;
+          renderTabs();
+        }
+
+        function demoSplitPane() {
+          if (state.panes.length >= 3) {
+            showToast("Max 3 columns for demo", "default");
+            return;
+          }
+          const newPane = makeService("worker-" + Date.now().toString().slice(-4), "running", 0);
+          state.panes.push([newPane]);
+          renderPaneGrid();
+        }
+
+        function demoCrashService(colIdx) {
+          const pane = state.panes[colIdx]?.[0];
+          if (!pane) return;
+          if (pane.state !== "running") {
+            showToast("Service is not running", "default");
+            return;
+          }
+          const ts = new Date().toTimeString().slice(0, 8);
+          pane.history.unshift({
+            ts,
+            event: "crashed",
+            dur: "ran for " + formatDur(pane.startedAt ? Date.now() - pane.startedAt : 0),
+          });
+          pane.state = "crashed";
+          pane.crashCount++;
+          pane.startedAt = null;
+          appendLog(pane, { ts, level: "ERROR", msg: "Fatal: connection pool exhausted" });
+          appendLog(pane, { ts, level: "ERROR", msg: "Process exited with code 1" });
+          refreshPane(pane);
+        }
+
+        function demoRestartService(colIdx) {
+          const pane = state.panes[colIdx]?.[0];
+          if (!pane) return;
+          handleRestart(pane);
+        }
+
+        /* ── Initial render ──────────────────────────────────────────── */
+        renderTabs();
+        renderPaneGrid();
+        renderConnStatus();
+      })();
+    </script>
+  </body>
+</html>
