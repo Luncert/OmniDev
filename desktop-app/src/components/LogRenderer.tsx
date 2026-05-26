@@ -53,15 +53,18 @@ const LogRenderer: Component<Props> = (props) => {
 
   function onScroll() {
     if (!containerRef || programmingScroll) return;
+    // Already pinned to bottom — ignore momentum scroll noise.
+    if (autoScroll()) return;
     const st = containerRef.scrollTop;
     const sh = containerRef.scrollHeight;
     const ch = containerRef.clientHeight;
     const atBottom = sh - st - ch < 4;
-    setAutoScroll(atBottom);
-    // When at bottom, pin scrollTop signal to maximum so win() renders the
-    // tail and bottomPad stays 0. Avoids a scrollHeight shrink that would
-    // cause the browser to bounce scrollTop upward.
-    setScrollTop(atBottom ? sh - ch : st);
+    if (atBottom) {
+      setAutoScroll(true);
+      setScrollTop(sh - ch);
+    } else {
+      setScrollTop(st);
+    }
   }
 
   const visibleLines = () => {
