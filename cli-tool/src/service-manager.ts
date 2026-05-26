@@ -178,5 +178,22 @@ export class ServiceManager extends EventEmitter {
     return this.#tails.get(id) ?? [];
   }
 
+  getSnapshot(): Array<StateEvent | LogEvent> {
+    const events: Array<StateEvent | LogEvent> = [];
+    for (const [id, entry] of this.#services) {
+      events.push({
+        type: 'state',
+        serviceId: id,
+        state: entry.state,
+        timestamp: entry.startedAt,
+        command: entry.command,
+      });
+      for (const line of this.#tails.get(id) ?? []) {
+        events.push({ type: 'log', serviceId: id, line });
+      }
+    }
+    return events;
+  }
+
   readonly #tails = new Map<string, string[]>();
 }

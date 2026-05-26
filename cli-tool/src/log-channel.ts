@@ -12,6 +12,8 @@ export class LogChannel {
   #req: http.ClientRequest | null = null;
   #connected = false;
 
+  onConnect?: () => void;
+
   constructor() {
     this.#tryConnect();
     setInterval(() => this.push({ type: 'heartbeat' }), 3000);
@@ -68,6 +70,7 @@ export class LogChannel {
       }
     }
     this.#buffer.length = 0;
+    this.onConnect?.();
   }
 
   #onDisconnect(): void {
