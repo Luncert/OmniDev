@@ -29,8 +29,11 @@ const PaneView: Component<Props> = (props) => {
     const setter = action === "stop" ? setStopInFlight : setRestartInFlight;
     setter(true);
     try {
+      const body = action === "restart" ? JSON.stringify({ command: service()?.command }) : undefined;
       const res = await fetch(`http://127.0.0.1:${CONTROL_PORT}/services/${id}/${action}`, {
         method: "POST",
+        headers: body ? { "Content-Type": "application/json" } : undefined,
+        body,
       });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));

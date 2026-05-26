@@ -85,15 +85,15 @@ export class ServiceManager extends EventEmitter {
     entry.process.kill('SIGTERM');
   }
 
-  restart(id: string): void {
+  restart(id: string, command?: string): void {
     const entry = this.#services.get(id);
-    if (!entry) throw new Error(`Service '${id}' not found`);
-    const { command } = entry;
-    if (entry.process) {
-      entry.process.once('exit', () => { void this.run(id, command); });
+    const cmd = entry?.command ?? command;
+    if (!cmd) throw new Error(`Service '${id}' not found`);
+    if (entry?.process) {
+      entry.process.once('exit', () => { void this.run(id, cmd); });
       entry.process.kill('SIGTERM');
     } else {
-      void this.run(id, command);
+      void this.run(id, cmd);
     }
   }
 }

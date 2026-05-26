@@ -22,14 +22,21 @@ export function startControlChannel(serviceManager: ServiceManager): http.Server
       return;
     }
     const [, id, action] = match as [string, string, 'stop' | 'restart'];
-    try {
-      if (action === 'stop') serviceManager.stop(id);
-      else serviceManager.restart(id);
-      res.writeHead(200, { ...CORS_HEADERS, 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: true }));
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      res.writeHead(400, { ...CORS_HEADERS, 'Content-Type': 'application/json' }).end(JSON.stringify({ error: msg }));
-    }
+
+    let body = '';
+    req.on('data', (chunk) => { body += chunk; });
+    req.on('end', () => {
+      let command: string | undefined;
+      try { command = JSON.parse(body)?.command; } catch { /* no body */ }
+      try {
+        if (action === 'stop') serviceManager.stop(id);
+        else serviceManager.restart(id, command);
+        res.writeHead(200, { ...CORS_HEADERS, 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: true }));
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        res.writeHead(400, { ...CORS_HEADERS, 'Content-Type': 'application/json' }).end(JSON.stringify({ error: msg }));
+      }
+    });
   });
 
   server.on('error', (err: NodeJS.ErrnoException) => {
