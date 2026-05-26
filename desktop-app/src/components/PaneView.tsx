@@ -89,7 +89,7 @@ const PaneView: Component<Props> = (props) => {
           when={service()}
           fallback={
             <div style={{ display: "flex", "align-items": "center", gap: "8px", width: "100%" }}>
-              <span class="pane-unbound">Unbound — waiting for service…</span>
+              <span class="pane-unbound">Unbound — waiting for action…</span>
               <Show when={props.pagePaneCount > 1}>
                 <button
                   class="pane-btn pane-btn--close"

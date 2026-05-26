@@ -73,7 +73,7 @@ Each Tab contains a grid of Panes. Layout is controlled by MCP Tools (`omnidev_s
 Each Pane is bound to one Service via `omnidev_bind_pane`. A Pane cannot be unbound or rebound during a Session.
 
 An unbound Pane (not yet assigned a Service) shows:
-> "Unbound — waiting for service…"
+> "Unbound — waiting for action…"
 
 ### 3.3 Auto-Pane on `omnidev_run`
 
