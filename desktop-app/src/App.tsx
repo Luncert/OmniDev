@@ -14,9 +14,9 @@ const App: Component = () => {
 
   // recompute layout whenever container size OR pane count changes
   createEffect(() => {
+    const paneCount = activeTab()?.panes.length ?? 1;
     const { w, h } = gridSize();
     if (w === 0 || h === 0) return;
-    const paneCount = activeTab()?.panes.length ?? 1;
     const maxCols = Math.max(1, Math.floor(w / MIN_PANE_W));
     const maxRows = Math.max(1, Math.floor(h / MIN_PANE_H));
     const cols = Math.min(paneCount, maxCols);
