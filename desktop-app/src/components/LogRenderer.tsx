@@ -15,24 +15,32 @@ const LogRenderer: Component<Props> = (props) => {
   const [scrollTop, setScrollTop] = createSignal(0);
   const [clientHeight, setClientHeight] = createSignal(300);
 
-  const window = () => computeWindow({
+  // Flag to suppress onScroll reactions to our own programmatic scrolls.
+  let programmingScroll = false;
+
+  function scrollToBottom() {
+    if (!containerRef) return;
+    programmingScroll = true;
+    containerRef.scrollTop = containerRef.scrollHeight;
+    // reset flag after the scroll event fires (next task, not microtask)
+    setTimeout(() => { programmingScroll = false; }, 0);
+  }
+
+  const win = () => computeWindow({
     scrollTop: scrollTop(),
     clientHeight: clientHeight(),
     lineCount: props.lines.length,
   });
 
-  // Auto-scroll when new lines arrive — only depends on line count.
-  // Uses untrack for autoScroll/containerRef to avoid feedback loops.
+  // Auto-scroll when new lines arrive — tracks only line count.
   createEffect(() => {
-    void props.lines.length; // track only line count
-    if (untrack(autoScroll) && containerRef) {
-      const el = containerRef;
-      // defer until after DOM update so scrollHeight is current
-      queueMicrotask(() => { el.scrollTop = el.scrollHeight; });
+    void props.lines.length;
+    if (untrack(autoScroll)) {
+      // rAF: wait for Solid DOM update + browser layout before reading scrollHeight
+      requestAnimationFrame(scrollToBottom);
     }
   });
 
-  // Observe wrapRef (the outer flex container), not containerRef.
   onMount(() => {
     if (!wrapRef) return;
     const ro = new ResizeObserver(() => {
@@ -44,7 +52,7 @@ const LogRenderer: Component<Props> = (props) => {
   });
 
   function onScroll() {
-    if (!containerRef) return;
+    if (!containerRef || programmingScroll) return;
     const st = containerRef.scrollTop;
     const sh = containerRef.scrollHeight;
     const ch = containerRef.clientHeight;
@@ -53,18 +61,18 @@ const LogRenderer: Component<Props> = (props) => {
   }
 
   const visibleLines = () => {
-    const { startIdx, endIdx } = window();
+    const { startIdx, endIdx } = win();
     return props.lines.slice(startIdx, endIdx);
   };
 
   return (
     <div ref={wrapRef} class="log-renderer-wrap">
       <div ref={containerRef} class="log-renderer" onScroll={onScroll}>
-        <div style={{ height: `${window().topPadHeight}px` }} />
+        <div style={{ height: `${win().topPadHeight}px` }} />
         <div>
           <For each={visibleLines()}>
             {(line, localI) => {
-              const i = () => window().startIdx + localI();
+              const i = () => win().startIdx + localI();
               if (line === RUN_SEPARATOR) return <div class="log-separator" data-idx={i()} />;
               const spans = parseAnsi(line);
               return (
@@ -84,14 +92,14 @@ const LogRenderer: Component<Props> = (props) => {
             }}
           </For>
         </div>
-        <div style={{ height: `${window().bottomPadHeight}px` }} />
+        <div style={{ height: `${win().bottomPadHeight}px` }} />
       </div>
       {!autoScroll() && (
         <button
           class="jump-to-bottom"
           onClick={() => {
             setAutoScroll(true);
-            if (containerRef) containerRef.scrollTop = containerRef.scrollHeight;
+            scrollToBottom();
           }}
         >
           ↓ Jump to bottom
