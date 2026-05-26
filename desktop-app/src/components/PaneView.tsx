@@ -1,4 +1,4 @@
-import { Component, Show, createSignal } from "solid-js";
+import { Component, Show, createSignal, onMount, onCleanup } from "solid-js";
 import { state } from "../store";
 import LogRenderer from "./LogRenderer";
 import StateHistoryPanel from "./StateHistoryPanel";
@@ -17,6 +17,12 @@ const PaneView: Component<Props> = (props) => {
   const [stopInFlight, setStopInFlight] = createSignal(false);
   const [restartInFlight, setRestartInFlight] = createSignal(false);
   const [toastMsg, setToastMsg] = createSignal<string | null>(null);
+  const [tick, setTick] = createSignal(0);
+
+  onMount(() => {
+    const id = setInterval(() => setTick((t) => t + 1), 1000);
+    onCleanup(() => clearInterval(id));
+  });
 
   const service = () =>
     props.serviceId ? state.services[props.serviceId] ?? null : null;
@@ -52,6 +58,7 @@ const PaneView: Component<Props> = (props) => {
   }
 
   const uptime = () => {
+    tick();
     const svc = service();
     if (!svc || svc.state !== "running") return null;
     const elapsed = Math.floor((Date.now() - svc.startedAt) / 1000);

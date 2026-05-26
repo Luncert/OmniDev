@@ -1,8 +1,24 @@
 import { Component, createSignal, createEffect } from "solid-js";
 import { RUN_SEPARATOR } from "../store";
+import { parseAnsi } from "../ansi";
 
 interface Props {
   lines: string[];
+}
+
+function renderLine(line: string): HTMLElement {
+  const div = document.createElement("div");
+  div.className = "log-line";
+  for (const span of parseAnsi(line)) {
+    const el = document.createElement("span");
+    el.textContent = span.text;
+    if (span.fg) el.style.color = span.fg;
+    if (span.bg) el.style.backgroundColor = span.bg;
+    if (span.bold) el.style.fontWeight = "bold";
+    if (span.dim) el.style.opacity = "0.6";
+    div.appendChild(el);
+  }
+  return div;
 }
 
 const LogRenderer: Component<Props> = (props) => {
@@ -20,7 +36,7 @@ const LogRenderer: Component<Props> = (props) => {
     if (!containerRef) return;
     const { scrollTop, scrollHeight, clientHeight } = containerRef;
     const atBottom = scrollHeight - scrollTop - clientHeight < 4;
-    if (!atBottom) setAutoScroll(false);
+    setAutoScroll(atBottom);
   }
 
   return (
@@ -29,7 +45,7 @@ const LogRenderer: Component<Props> = (props) => {
         {props.lines.map((line, i) =>
           line === RUN_SEPARATOR
             ? <div class="log-separator" data-idx={i} />
-            : <div class="log-line" data-idx={i}>{line}</div>
+            : <span class="log-line" data-idx={i} ref={(el) => { el.replaceWith(renderLine(line)); }} />
         )}
       </div>
       {!autoScroll() && (
