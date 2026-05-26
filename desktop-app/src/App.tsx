@@ -25,7 +25,31 @@ const App: Component = () => {
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(gridRef);
-    onCleanup(() => ro.disconnect());
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      const digit = e.key >= "1" && e.key <= "9" ? parseInt(e.key) - 1 : -1;
+      if (digit === -1) return;
+      if (e.metaKey && !e.altKey) {
+        // Cmd+N: switch page (0-indexed)
+        const tab = activeTab();
+        if (tab && digit < totalPages()) {
+          e.preventDefault();
+          setTabPage(tab.id, digit);
+        }
+      } else if (e.altKey && !e.metaKey) {
+        // Option+N: switch tab (0-indexed)
+        if (digit < state.tabs.length) {
+          e.preventDefault();
+          setActiveTab(state.tabs[digit].id);
+        }
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    onCleanup(() => {
+      ro.disconnect();
+      window.removeEventListener("keydown", onKeyDown);
+    });
   });
 
   const activeTab = () => state.tabs.find((t) => t.id === state.activeTabId) ?? state.tabs[0];
