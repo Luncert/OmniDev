@@ -9,11 +9,15 @@ export function createMcpServer(serviceManager: ServiceManager, logChannel: LogC
 
   server.tool(
     "omnidev_run",
-    'Start a new process and display its output in the Desktop App. Use this when the user asks to run, start, launch, or execute a command (e.g. "run the dev server", "start the backend", "launch the app").',
-    { id: z.string(), command: z.string() },
-    async ({ id, command }) => {
+    'Start a new process and display its output in the Desktop App. Use this when the user asks to run, start, launch, or execute a command (e.g. "run the dev server", "start the backend", "launch the app"). Set background=true for long-running services (dev server, watchers); background=false (default) for one-shot commands (install, build, test).',
+    { id: z.string(), command: z.string(), background: z.boolean().default(false) },
+    async ({ id, command, background }) => {
       try {
-        const result = await serviceManager.run(id, command);
+        const promise = serviceManager.run(id, command);
+        if (background) {
+          return { content: [{ type: 'text' as const, text: `Process '${id}' started in background.` }] };
+        }
+        const result = await promise;
         const { exitCode, signal, tailLines } = result;
         const succeeded = exitCode === 0 || signal === 'SIGTERM';
         const summary = succeeded
