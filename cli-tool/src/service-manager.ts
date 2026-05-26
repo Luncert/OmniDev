@@ -187,6 +187,14 @@ export class ServiceManager extends EventEmitter {
     }));
   }
 
+  stopAll(): void {
+    for (const [, entry] of this.#services) {
+      if (entry.process) {
+        try { entry.process.kill('SIGTERM'); } catch { /* already dead */ }
+      }
+    }
+  }
+
   getSnapshot(): Array<StateEvent | LogEvent> {
     const events: Array<StateEvent | LogEvent> = [];
     for (const [id, entry] of this.#services) {
