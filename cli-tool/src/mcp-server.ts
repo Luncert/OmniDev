@@ -9,9 +9,9 @@ export function createMcpServer(serviceManager: ServiceManager, logChannel: LogC
 
   server.tool(
     "omnidev_run",
-    'Start a new process and display its output in the Desktop App. background=false (default): awaits exit and returns result — use for one-shot commands (install, build, test). background=true: starts the process and returns immediately — use for long-running services (dev server, watcher). With background=true, Claude will be notified via context if the process crashes.',
+    'Start a new process and display its output in the Desktop App. The `id` MUST be a short human-readable name for the process (e.g. "frontend", "api-server", "redis") — it is shown as the pane title in the UI. background=false (default): awaits exit and returns result — use for one-shot commands (install, build, test). background=true: starts the process and returns immediately — use for long-running services (dev server, watcher). With background=true, Claude will be notified via context if the process crashes.',
     {
-      id: z.string(),
+      id: z.string().describe('Short human-readable process name shown as the pane title (e.g. "frontend", "api-server"). Must be unique per running process.'),
       command: z.string(),
       background: z.boolean().default(false),
     },
@@ -40,7 +40,7 @@ export function createMcpServer(serviceManager: ServiceManager, logChannel: LogC
   server.tool(
     "omnidev_get_output",
     "Get the recent output lines of a running background process. Use this when you need to check on the status or output of a process that was started with background=true.",
-    { id: z.string(), lines: z.number().int().min(1).max(200).default(50) },
+    { id: z.string().describe('Process name (the id used in omnidev_run)'), lines: z.number().int().min(1).max(200).default(50) },
     async ({ id, lines }) => {
       try {
         const tail = serviceManager.getTailLines(id);
@@ -55,7 +55,7 @@ export function createMcpServer(serviceManager: ServiceManager, logChannel: LogC
 
   server.tool(
     "Stop a running process by ID. Use this when the user asks to stop, kill, or terminate a process.",
-    { id: z.string() },
+    { id: z.string().describe('Process name (the id used in omnidev_run)') },
     async ({ id }) => {
       try {
         serviceManager.stop(id);
@@ -69,7 +69,7 @@ export function createMcpServer(serviceManager: ServiceManager, logChannel: LogC
   server.tool(
     "omnidev_restart",
     "Restart a process by ID. Use this when the user asks to restart or reload a process.",
-    { id: z.string() },
+    { id: z.string().describe('Process name (the id used in omnidev_run)') },
     async ({ id }) => {
       try {
         serviceManager.restart(id);
