@@ -53,16 +53,19 @@ const LogRenderer: Component<Props> = (props) => {
 
   function onScroll() {
     if (!containerRef || programmingScroll) return;
-    // Already pinned to bottom — ignore momentum scroll noise.
-    if (autoScroll()) return;
     const st = containerRef.scrollTop;
     const sh = containerRef.scrollHeight;
     const ch = containerRef.clientHeight;
     const atBottom = sh - st - ch < 4;
     if (atBottom) {
-      setAutoScroll(true);
-      setScrollTop(sh - ch);
+      // Pin signal to max and mark auto-scroll on. Ignore further momentum
+      // events once already at bottom to suppress Mac inertia jitter.
+      if (!autoScroll()) {
+        setAutoScroll(true);
+        setScrollTop(sh - ch);
+      }
     } else {
+      if (autoScroll()) setAutoScroll(false);
       setScrollTop(st);
     }
   }
