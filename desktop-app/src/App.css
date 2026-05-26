@@ -129,6 +129,7 @@ html, body, #root {
 .pane-grid {
   display: grid;
   flex: 1;
+  min-height: 0;
   overflow: hidden;
 }
 /* grid-template-columns / rows set dynamically via style prop */
