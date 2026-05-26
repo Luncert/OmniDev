@@ -1,0 +1,14 @@
+:root {
+  --color-bg: #181f29;
+  --color-surface: #1b1730;
+  --color-surface-raised: #302a4d;
+  --color-border: #2a1f45;
+  --color-text-primary: #d99eca;
+  --color-text-secondary: #5b697a;
+  --color-state-running: #69f0ae;
+  --color-state-stopped: #5b697a;
+  --color-state-crashed: #f5404f;
+  --color-accent: #a334a0;
+  --font-mono: "JetBrains Mono", "Fira Code", monospace;
+  --font-ui: system-ui, sans-serif;
+}
