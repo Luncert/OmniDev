@@ -8,6 +8,7 @@ interface Props {
 }
 
 const LogRenderer: Component<Props> = (props) => {
+  let wrapRef: HTMLDivElement | undefined;
   let containerRef: HTMLDivElement | undefined;
   let topPadRef: HTMLDivElement | undefined;
   let bottomPadRef: HTMLDivElement | undefined;
@@ -33,12 +34,16 @@ const LogRenderer: Component<Props> = (props) => {
     }
   });
 
+  // Observe wrapRef (the outer flex container), not containerRef.
+  // wrapRef.clientHeight is set by the flex parent and never changes due to
+  // our own padding div mutations — avoiding a ResizeObserver feedback loop.
   onMount(() => {
-    if (!containerRef) return;
+    if (!wrapRef) return;
     const ro = new ResizeObserver(() => {
-      setClientHeight(containerRef!.clientHeight);
+      const h = wrapRef!.clientHeight;
+      if (h !== clientHeight()) setClientHeight(h);
     });
-    ro.observe(containerRef);
+    ro.observe(wrapRef);
     onCleanup(() => ro.disconnect());
   });
 
@@ -48,7 +53,7 @@ const LogRenderer: Component<Props> = (props) => {
     const sh = containerRef.scrollHeight;
     const ch = containerRef.clientHeight;
     setScrollTop(st);
-    setClientHeight(ch);
+    // clientHeight is maintained by ResizeObserver; no need to update here
     setAutoScroll(sh - st - ch < 4);
   }
 
@@ -58,7 +63,7 @@ const LogRenderer: Component<Props> = (props) => {
   };
 
   return (
-    <div class="log-renderer-wrap">
+    <div ref={wrapRef} class="log-renderer-wrap">
       <div ref={containerRef} class="log-renderer" onScroll={onScroll}>
         <div ref={topPadRef} />
         <div>
