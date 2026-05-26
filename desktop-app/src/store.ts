@@ -28,6 +28,7 @@ export interface Tab {
   id: string;
   name: string;
   panes: Pane[];
+  page: number;
 }
 
 export type ConnectionStatus = "connected" | "disconnected" | "reconnecting";
@@ -42,7 +43,7 @@ interface AppState {
 const DEFAULT_TAB_ID = "default";
 
 const [state, setState] = createStore<AppState>({
-  tabs: [{ id: DEFAULT_TAB_ID, name: "Default", panes: [{ id: "pane-0", serviceId: null }] }],
+  tabs: [{ id: DEFAULT_TAB_ID, name: "Default", panes: [{ id: "pane-0", serviceId: null }], page: 0 }],
   activeTabId: DEFAULT_TAB_ID,
   services: {},
   connectionStatus: "disconnected",
@@ -127,7 +128,7 @@ export function handleCreateTab(name: string) {
   setState(
     produce((s) => {
       const id = `tab-${Date.now()}`;
-      s.tabs.push({ id, name, panes: [{ id: `pane-${Date.now()}`, serviceId: null }] });
+      s.tabs.push({ id, name, panes: [{ id: `pane-${Date.now()}`, serviceId: null }], page: 0 });
       s.activeTabId = id;
     })
   );
@@ -177,6 +178,15 @@ export function removePane(paneId: string) {
 
 export function setActiveTab(tabId: string) {
   setState("activeTabId", tabId);
+}
+
+export function setTabPage(tabId: string, page: number) {
+  setState(
+    produce((s) => {
+      const tab = s.tabs.find((t) => t.id === tabId);
+      if (tab) tab.page = page;
+    })
+  );
 }
 
 function ensurePaneForService(s: AppState, serviceId: string) {

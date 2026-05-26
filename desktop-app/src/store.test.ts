@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   handleLogEvent, handleStateEvent, handleCreateTab, handleSplitPane,
-  handleBindPane, removePane, setActiveTab, setConnectionStatus,
+  handleBindPane, removePane, setActiveTab, setConnectionStatus, setTabPage,
   state, RUN_SEPARATOR,
 } from "./store";
 
@@ -224,5 +224,24 @@ describe("setConnectionStatus", () => {
     expect(state.connectionStatus).toBe("connected");
     setConnectionStatus("disconnected");
     expect(state.connectionStatus).toBe("disconnected");
+  });
+});
+
+describe("setTabPage", () => {
+  it("sets the page on the specified tab", () => {
+    handleCreateTab("PagedTab");
+    const tabId = state.tabs.find(t => t.name === "PagedTab")!.id;
+    setTabPage(tabId, 2);
+    expect(state.tabs.find(t => t.id === tabId)!.page).toBe(2);
+  });
+
+  it("new tabs start on page 0", () => {
+    handleCreateTab("FreshTab");
+    const tab = state.tabs.find(t => t.name === "FreshTab")!;
+    expect(tab.page).toBe(0);
+  });
+
+  it("does nothing for unknown tabId", () => {
+    expect(() => setTabPage("nonexistent-tab", 5)).not.toThrow();
   });
 });
