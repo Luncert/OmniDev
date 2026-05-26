@@ -1,6 +1,10 @@
 use axum::{body::Body, extract::State, http::StatusCode, response::Response, routing::post, Router};
+use bytes::Bytes;
+use futures_util::StreamExt;
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter};
+use tokio::sync::mpsc;
+use tokio_stream::wrappers::ReceiverStream;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -34,11 +38,18 @@ async fn events_handler(
     State(app): State<Arc<AppHandle>>,
     body: Body,
 ) -> Response {
+    // Keep the response open for as long as the CLI tool holds the connection.
+    // We stream a single acknowledgement byte back so Node's http.IncomingMessage
+    // does not immediately fire 'end'.
+    let (tx, rx) = mpsc::channel::<Result<Bytes, std::io::Error>>(1);
+
+    // Send one byte so the response body stream stays open on the client side.
+    let _ = tx.send(Ok(Bytes::from_static(b" "))).await;
+
     tokio::spawn(async move {
         let mut stream = body.into_data_stream();
         let mut buf = Vec::new();
 
-        use futures_util::StreamExt;
         while let Some(chunk) = stream.next().await {
             match chunk {
                 Ok(bytes) => buf.extend_from_slice(&bytes),
@@ -57,11 +68,14 @@ async fn events_handler(
                 }
             }
         }
+        // body stream ended — drop tx so the response stream terminates
+        drop(tx);
     });
 
     Response::builder()
         .status(StatusCode::OK)
-        .body(Body::empty())
+        .header("Content-Type", "application/octet-stream")
+        .body(Body::from_stream(ReceiverStream::new(rx)))
         .unwrap()
 }
 
