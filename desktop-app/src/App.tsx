@@ -14,14 +14,18 @@ const App: Component = () => {
   onMount(() => {
     startEventListener();
     if (!gridRef) return;
-    const ro = new ResizeObserver(() => {
+
+    const measure = () => {
       const w = gridRef!.clientWidth;
       const h = gridRef!.clientHeight;
       const cols = Math.max(1, Math.floor(w / MIN_PANE_W));
       const rows = Math.max(1, Math.floor(h / MIN_PANE_H));
       const prev = gridLayout();
       if (cols !== prev.cols || rows !== prev.rows) setGridLayout({ cols, rows });
-    });
+    };
+
+    measure(); // read immediately on mount
+    const ro = new ResizeObserver(measure);
     ro.observe(gridRef);
     onCleanup(() => ro.disconnect());
   });
@@ -103,15 +107,15 @@ const App: Component = () => {
         ref={gridRef}
         class="pane-grid"
         style={{
-          "grid-template-columns": gridLayout().cols > 0 ? `repeat(${gridLayout().cols}, 1fr)` : undefined,
-          "grid-template-rows": gridLayout().rows > 0 ? `repeat(${gridLayout().rows}, 1fr)` : undefined,
+          "grid-template-columns": `repeat(${Math.max(1, gridLayout().cols)}, 1fr)`,
+          "grid-template-rows": `repeat(${Math.max(1, gridLayout().rows)}, 1fr)`,
         }}
       >
         <Show
           when={activeTab() && activeTab()!.panes.length > 0}
           fallback={<div class="empty-state">Waiting for Claude Code to start services…</div>}
         >
-          <For each={pagePanes()}>
+          <For each={perPage() ? pagePanes() : activeTab()!.panes}>
             {(pane) => (
               <PaneView
                 paneId={pane.id}
