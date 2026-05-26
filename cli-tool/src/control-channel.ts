@@ -1,0 +1,40 @@
+import http from 'http';
+import { ServiceManager } from './service-manager.js';
+
+const CONTROL_PORT = 7001;
+
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+
+export function startControlChannel(serviceManager: ServiceManager): http.Server {
+  const server = http.createServer((req, res) => {
+    // preflight
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204, CORS_HEADERS).end();
+      return;
+    }
+
+    const match = req.url?.match(/^\/services\/([^/]+)\/(stop|restart)$/);
+    if (!match || req.method !== 'POST') {
+      res.writeHead(404, CORS_HEADERS).end();
+      return;
+    }
+    const [, id, action] = match as [string, string, 'stop' | 'restart'];
+    try {
+      if (action === 'stop') serviceManager.stop(id);
+      else serviceManager.restart(id);
+      res.writeHead(200, { ...CORS_HEADERS, 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: true }));
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      res.writeHead(400, { ...CORS_HEADERS, 'Content-Type': 'application/json' }).end(JSON.stringify({ error: msg }));
+    }
+  });
+
+  server.listen(CONTROL_PORT, '127.0.0.1', () => {
+    process.stderr.write(`[omnidev] Control Channel on 127.0.0.1:${CONTROL_PORT}\n`);
+  });
+
+  return server;
+}

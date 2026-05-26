@@ -1,0 +1,154 @@
+import { Component, Show, createSignal } from "solid-js";
+import { state } from "../store";
+import LogRenderer from "./LogRenderer";
+import StateHistoryPanel from "./StateHistoryPanel";
+
+interface Props {
+  paneId: string;
+  serviceId: string | null;
+  paneCount: number;
+}
+
+const CONTROL_PORT = 7001;
+
+const PaneView: Component<Props> = (props) => {
+  const [historyOpen, setHistoryOpen] = createSignal(false);
+  const [stopInFlight, setStopInFlight] = createSignal(false);
+  const [restartInFlight, setRestartInFlight] = createSignal(false);
+  const [toastMsg, setToastMsg] = createSignal<string | null>(null);
+
+  const service = () =>
+    props.serviceId ? state.services[props.serviceId] ?? null : null;
+
+  const connected = () => state.connectionStatus === "connected";
+
+  async function controlRequest(action: "stop" | "restart") {
+    const id = props.serviceId;
+    if (!id) return;
+    const setter = action === "stop" ? setStopInFlight : setRestartInFlight;
+    setter(true);
+    try {
+      const res = await fetch(`http://127.0.0.1:${CONTROL_PORT}/services/${id}/${action}`, {
+        method: "POST",
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        showToast(`Failed to ${action} ${id}: ${body.error ?? res.statusText}`);
+      }
+    } catch {
+      showToast(`Failed to ${action} ${id}: network error`);
+    } finally {
+      setter(false);
+    }
+  }
+
+  function showToast(msg: string) {
+    setToastMsg(msg);
+    setTimeout(() => setToastMsg(null), 4000);
+  }
+
+  const uptime = () => {
+    const svc = service();
+    if (!svc || svc.state !== "running") return null;
+    const elapsed = Math.floor((Date.now() - svc.startedAt) / 1000);
+    const h = Math.floor(elapsed / 3600).toString().padStart(2, "0");
+    const m = Math.floor((elapsed % 3600) / 60).toString().padStart(2, "0");
+    const s = (elapsed % 60).toString().padStart(2, "0");
+    return `up ${h}:${m}:${s}`;
+  };
+
+  const lastEventText = () => {
+    const svc = service();
+    if (!svc || svc.history.length === 0) return null;
+    const e = svc.history[0];
+    const t = new Date(e.timestamp);
+    const ts = `${t.getHours().toString().padStart(2, "0")}:${t.getMinutes().toString().padStart(2, "0")}:${t.getSeconds().toString().padStart(2, "0")}`;
+    const label = e.event === "started" ? "Started" : e.event === "stopped" ? "Stopped" : "Crashed";
+    return `${label} ${ts}`;
+  };
+
+  return (
+    <div class="pane" style={{ flex: "1", "min-width": "0", "min-height": "0" }}>
+      {/* Header */}
+      <div class="pane-header">
+        <Show when={service()} fallback={<span class="pane-unbound">Unbound — waiting for service…</span>}>
+          <span class="pane-service-id">{props.serviceId}</span>
+          <span class={`state-badge state-badge--${service()!.state}`}>{service()!.state}</span>
+          <Show when={service()!.crashCount > 0}>
+            <span class="crash-count">✕ {service()!.crashCount}</span>
+          </Show>
+          <div class="pane-actions">
+            <Show when={service()!.state === "running"}>
+              <button
+                class="pane-btn"
+                disabled={stopInFlight() || !connected()}
+                onClick={() => controlRequest("stop")}
+              >
+                {stopInFlight() ? "…" : "■"}
+              </button>
+            </Show>
+            <Show when={service()!.state !== "running"}>
+              <button
+                class="pane-btn"
+                disabled={restartInFlight() || !connected()}
+                onClick={() => controlRequest("restart")}
+              >
+                {restartInFlight() ? "…" : "↺"}
+              </button>
+            </Show>
+          </div>
+        </Show>
+      </div>
+
+      {/* Log Renderer */}
+      <div class="pane-body">
+        <Show when={service()}>
+          <Show when={service()!.state === "crashed"}>
+            <div class="crash-banner">
+              ⚠ Service crashed
+              <button
+                class="pane-btn pane-btn--inline"
+                disabled={restartInFlight() || !connected()}
+                onClick={() => controlRequest("restart")}
+              >
+                {restartInFlight() ? "…" : "Restart"}
+              </button>
+            </div>
+          </Show>
+          <LogRenderer lines={service()!.lines} />
+        </Show>
+        <Show when={!service()}>
+          <div class="empty-state">Waiting for Claude Code to start services…</div>
+        </Show>
+      </div>
+
+      {/* Footer */}
+      <div class="pane-footer">
+        <span class="footer-event">{lastEventText()}</span>
+        <Show when={uptime()}>
+          <span class="footer-uptime">{uptime()}</span>
+        </Show>
+        <Show when={service()}>
+          <button class="footer-history-btn" onClick={() => setHistoryOpen(!historyOpen())}>
+            History ({service()!.history.length} events)
+          </button>
+        </Show>
+      </div>
+
+      {/* State History Panel */}
+      <Show when={historyOpen() && service()}>
+        <StateHistoryPanel
+          history={service()!.history}
+          onClose={() => setHistoryOpen(false)}
+        />
+      </Show>
+
+      {/* Toast */}
+      <Show when={toastMsg()}>
+        <div class="toast">{toastMsg()}</div>
+      </Show>
+    </div>
+  );
+};
+
+export default PaneView;
