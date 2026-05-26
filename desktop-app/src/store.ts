@@ -183,6 +183,11 @@ export function handleLogEvent(serviceId: string, line: string, instanceId = "")
 export function handleCreateTab(name: string) {
   setState(
     produce((s) => {
+      const existing = s.tabs.find((t) => t.name === name);
+      if (existing) {
+        s.activeTabId = existing.id;
+        return;
+      }
       const id = crypto.randomUUID();
       s.tabs.push({ id, name, panes: [{ id: crypto.randomUUID(), serviceId: null }], page: 0 });
       s.activeTabId = id;
