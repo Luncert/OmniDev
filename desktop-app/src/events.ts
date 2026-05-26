@@ -28,18 +28,18 @@ export async function startEventListener() {
       return;
     }
 
+    setConnectionStatus("connected");
+
     switch (data.type) {
       case "log":
         if (data.serviceId && data.line != null) {
           handleLogEvent(data.serviceId, data.line);
-          setConnectionStatus("connected");
         }
         break;
 
       case "state":
         if (data.serviceId && data.state) {
           handleStateEvent(data.serviceId, data.state, data.timestamp ?? Date.now());
-          setConnectionStatus("connected");
         }
         break;
 

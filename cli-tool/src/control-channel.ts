@@ -32,6 +32,14 @@ export function startControlChannel(serviceManager: ServiceManager): http.Server
     }
   });
 
+  server.on('error', (err: NodeJS.ErrnoException) => {
+    if (err.code === 'EADDRINUSE') {
+      process.stderr.write(`[omnidev] Control Channel port ${CONTROL_PORT} in use, running without it\n`);
+    } else {
+      throw err;
+    }
+  });
+
   server.listen(CONTROL_PORT, '127.0.0.1', () => {
     process.stderr.write(`[omnidev] Control Channel on 127.0.0.1:${CONTROL_PORT}\n`);
   });

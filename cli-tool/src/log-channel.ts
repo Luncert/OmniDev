@@ -14,6 +14,7 @@ export class LogChannel {
 
   constructor() {
     this.#tryConnect();
+    setInterval(() => this.push({ type: 'heartbeat' }), 3000);
   }
 
   push(event: OmniDevEvent): void {
