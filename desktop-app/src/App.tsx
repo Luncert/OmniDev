@@ -92,21 +92,16 @@ const App: Component = () => {
 
       <Show when={totalPages() > 1}>
         <div class="page-bar">
-          <button
-            class="page-bar-btn"
-            disabled={currentPage() === 0}
-            onClick={() => setTabPage(activeTab()!.id, currentPage() - 1)}
-          >
-            ‹
-          </button>
-          <span>{currentPage() + 1} / {totalPages()}</span>
-          <button
-            class="page-bar-btn"
-            disabled={currentPage() >= totalPages() - 1}
-            onClick={() => setTabPage(activeTab()!.id, currentPage() + 1)}
-          >
-            ›
-          </button>
+          <For each={Array.from({ length: totalPages() }, (_, i) => i)}>
+            {(i) => (
+              <button
+                class={`page-bar-btn ${i === currentPage() ? "page-bar-btn--active" : ""}`}
+                onClick={() => setTabPage(activeTab()!.id, i)}
+              >
+                {i + 1}
+              </button>
+            )}
+          </For>
         </div>
       </Show>
 
