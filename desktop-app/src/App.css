@@ -334,8 +334,15 @@ html, body, #root {
 /* CRITICAL: height must equal ROW_HEIGHT (18px) in virtualWindow.ts */
 .log-separator {
   height: 18px;
+  display: flex;
+  align-items: center;
+}
+
+.log-separator::before {
+  content: "";
+  flex: 1;
+  height: 1px;
   background: var(--color-border);
-  border-radius: 2px;
 }
 
 .history-panel-body {
