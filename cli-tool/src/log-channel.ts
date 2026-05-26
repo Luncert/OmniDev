@@ -12,6 +12,7 @@ export class LogChannel {
   readonly #instanceId: string;
   #req: http.ClientRequest | null = null;
   #connected = false;
+  #connecting = false;
 
   onConnect?: () => void;
 
@@ -37,6 +38,9 @@ export class LogChannel {
   }
 
   #tryConnect(): void {
+    if (this.#connecting || this.#connected) return;
+    this.#connecting = true;
+
     const req = http.request(
       {
         hostname: DESKTOP_HOST,
@@ -46,21 +50,23 @@ export class LogChannel {
         headers: { 'Content-Type': 'text/event-stream', 'Transfer-Encoding': 'chunked' },
       },
       (res) => {
+        this.#connecting = false;
         if (res.statusCode === 200) {
           this.#connected = true;
           this.#req = req;
           this.#flush();
           res.on('end', () => this.#onDisconnect());
-          res.resume(); // drain so 'end' fires when server closes
+          res.resume();
         }
       }
     );
     req.on('error', () => {
+      this.#connecting = false;
       this.#connected = false;
       this.#req = null;
       setTimeout(() => this.#tryConnect(), 2000);
     });
-    req.flushHeaders(); // send headers immediately, keep body stream open
+    req.flushHeaders();
   }
 
   #flush(): void {
