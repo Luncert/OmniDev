@@ -20,10 +20,11 @@ logChannel.onConnect = () => {
   }
 };
 
-function shutdown() {
-  serviceManager.stopAll();
-  // Give SIGTERM handlers ~500 ms to flush state events before we exit
-  setTimeout(() => process.exit(0), 500);
+async function shutdown() {
+  await serviceManager.stopAll();
+  // let the event loop flush pending socket writes before exit
+  await new Promise((r) => setTimeout(r, 100));
+  process.exit(0);
 }
 
 process.once('SIGTERM', shutdown);

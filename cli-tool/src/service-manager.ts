@@ -188,12 +188,19 @@ export class ServiceManager extends EventEmitter {
     }));
   }
 
-  stopAll(): void {
+  stopAll(): Promise<void> {
+    const waits: Promise<void>[] = [];
     for (const [, entry] of this.#services) {
       if (entry.process) {
-        try { entry.process.kill('SIGTERM'); } catch { /* already dead */ }
+        const child = entry.process;
+        waits.push(new Promise<void>((resolve) => {
+          child.once('exit', () => resolve());
+          try { child.kill('SIGTERM'); } catch { resolve(); }
+        }));
       }
     }
+    const timeout = new Promise<void>((resolve) => setTimeout(resolve, 3000));
+    return Promise.race([Promise.all(waits).then(() => {}), timeout]);
   }
 
   getSnapshot(): Array<StateEvent | LogEvent> {
