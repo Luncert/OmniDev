@@ -30,7 +30,7 @@ On Session start, before any Service is registered:
 
 - One default Tab is shown ("Default" or blank label — TBD).
 - The Pane Grid shows a single empty placeholder Pane with a brief instruction:
-  > "Waiting for Claude Code to start services…"
+  > "Waiting for AI to start processes…"
 - No controls are active.
 
 ---
@@ -178,7 +178,7 @@ A persistent status indicator in the top-right corner of the window (outside Tab
 
 | Situation | Display |
 |---|---|
-| No Services registered | Placeholder text in the Pane Grid: "Waiting for Claude Code to start services…" |
+| No Services registered | Placeholder text in the Pane Grid: "Waiting for AI to start processes…" |
 | Control Channel request fails (non-2xx) | Toast notification (bottom-right): "Failed to stop/restart {serviceId}". Auto-dismiss 4s. |
 | Service ID not found on restart | Toast: "Service '{id}' not found". |
 

@@ -24,8 +24,7 @@ const PaneView: Component<Props> = (props) => {
     onCleanup(() => clearInterval(id));
   });
 
-  const service = () =>
-    props.serviceId ? state.services[props.serviceId] ?? null : null;
+  const service = () => (props.serviceId ? (state.services[props.serviceId] ?? null) : null);
 
   const connected = () => state.connectionStatus === "connected";
 
@@ -62,8 +61,12 @@ const PaneView: Component<Props> = (props) => {
     const svc = service();
     if (!svc || svc.state !== "running") return null;
     const elapsed = Math.floor((Date.now() - svc.startedAt) / 1000);
-    const h = Math.floor(elapsed / 3600).toString().padStart(2, "0");
-    const m = Math.floor((elapsed % 3600) / 60).toString().padStart(2, "0");
+    const h = Math.floor(elapsed / 3600)
+      .toString()
+      .padStart(2, "0");
+    const m = Math.floor((elapsed % 3600) / 60)
+      .toString()
+      .padStart(2, "0");
     const s = (elapsed % 60).toString().padStart(2, "0");
     return `up ${h}:${m}:${s}`;
   };
@@ -82,16 +85,24 @@ const PaneView: Component<Props> = (props) => {
     <div class="pane">
       {/* Header */}
       <div class="pane-header">
-        <Show when={service()} fallback={
-          <div style={{ display: "flex", "align-items": "center", gap: "8px", width: "100%" }}>
-            <span class="pane-unbound">Unbound — waiting for service…</span>
-            <Show when={props.pagePaneCount > 1}>
-              <button class="pane-btn pane-btn--close" onClick={props.onRemove} title="Remove pane" style={{ "margin-left": "auto" }}>
-                ✕
-              </button>
-            </Show>
-          </div>
-        }>
+        <Show
+          when={service()}
+          fallback={
+            <div style={{ display: "flex", "align-items": "center", gap: "8px", width: "100%" }}>
+              <span class="pane-unbound">Unbound — waiting for service…</span>
+              <Show when={props.pagePaneCount > 1}>
+                <button
+                  class="pane-btn pane-btn--close"
+                  onClick={props.onRemove}
+                  title="Remove pane"
+                  style={{ "margin-left": "auto" }}
+                >
+                  ✕
+                </button>
+              </Show>
+            </div>
+          }
+        >
           <span class="pane-service-id">{props.serviceId}</span>
           <span class={`state-badge state-badge--${service()!.state}`}>{service()!.state}</span>
           <Show when={service()!.crashCount > 0}>
@@ -99,11 +110,7 @@ const PaneView: Component<Props> = (props) => {
           </Show>
           <div class="pane-actions">
             <Show when={service()!.state === "running"}>
-              <button
-                class="pane-btn"
-                disabled={stopInFlight() || !connected()}
-                onClick={() => controlRequest("stop")}
-              >
+              <button class="pane-btn" disabled={stopInFlight() || !connected()} onClick={() => controlRequest("stop")}>
                 {stopInFlight() ? "…" : "■"}
               </button>
             </Show>
@@ -143,7 +150,7 @@ const PaneView: Component<Props> = (props) => {
           <LogRenderer lines={service()!.lines} />
         </Show>
         <Show when={!service()}>
-          <div class="empty-state">Waiting for Claude Code to start services…</div>
+          <div class="empty-state">Waiting for AI to start process…</div>
         </Show>
       </div>
 
@@ -162,10 +169,7 @@ const PaneView: Component<Props> = (props) => {
 
       {/* State History Panel */}
       <Show when={historyOpen() && service()}>
-        <StateHistoryPanel
-          history={service()!.history}
-          onClose={() => setHistoryOpen(false)}
-        />
+        <StateHistoryPanel history={service()!.history} onClose={() => setHistoryOpen(false)} />
       </Show>
 
       {/* Toast */}
