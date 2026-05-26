@@ -296,6 +296,13 @@ html, body, #root {
   border-radius: 2px;
 }
 
+.history-panel-body {
+  flex: 1;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #333 transparent;
+}
+
 .history-table { width: 100%; border-collapse: collapse; font-size: 12px; }
 
 .history-table th,

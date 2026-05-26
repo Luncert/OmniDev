@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "desktop-app",
+  "productName": "OmniDev",
   "version": "0.1.0",
   "identifier": "dev.omnidev.app",
   "build": {
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "desktop-app",
+        "title": "OmniDev",
         "width": 800,
         "height": 600
       }

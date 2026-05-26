@@ -1,4 +1,7 @@
 import { spawn, ChildProcess } from 'child_process';
+import { appendFileSync, mkdirSync } from 'fs';
+import { homedir } from 'os';
+import { join } from 'path';
 import { EventEmitter } from 'events';
 
 export type ServiceState = 'running' | 'stopped' | 'crashed';
@@ -86,6 +89,16 @@ export class ServiceManager extends EventEmitter {
         entry.state = state;
         entry.process = null;
         this.emit('state', { type: 'state', serviceId: id, state, timestamp: Date.now() });
+        if (state === 'crashed') {
+          try {
+            const eventsDir = join(homedir(), '.omnidev');
+            mkdirSync(eventsDir, { recursive: true });
+            appendFileSync(
+              join(eventsDir, 'events.jsonl'),
+              JSON.stringify({ type: 'exit', serviceId: id, state, exitCode: code, signal, timestamp: Date.now() }) + '\n'
+            );
+          } catch { /* non-fatal */ }
+        }
         resolve({ exitCode: code, signal, tailLines: [...tail] });
       });
     });

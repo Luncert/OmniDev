@@ -38,36 +38,38 @@ const StateHistoryPanel: Component<Props> = (props) => {
         <span>State History</span>
         <button class="history-close" onClick={props.onClose}>✕</button>
       </div>
-      <table class="history-table">
-        <thead>
-          <tr>
-            <th>Time</th>
-            <th>Event</th>
-            <th>Duration</th>
-          </tr>
-        </thead>
-        <tbody>
-          <For each={props.history}>
-            {(entry) => (
-              <>
-                <tr>
-                  <td>{formatTs(entry.timestamp)}</td>
-                  <td>{entry.event}</td>
-                  <td>{formatDuration(entry.duration)}</td>
-                </tr>
-                <Show when={entry.event === "started" && entry.command}>
-                  <tr class="history-command-row">
-                    <td />
-                    <td colspan="2">
-                      <code class="history-entry-command">$ {entry.command}</code>
-                    </td>
+      <div class="history-panel-body">
+        <table class="history-table">
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Event</th>
+              <th>Duration</th>
+            </tr>
+          </thead>
+          <tbody>
+            <For each={props.history}>
+              {(entry) => (
+                <>
+                  <tr>
+                    <td>{formatTs(entry.timestamp)}</td>
+                    <td>{entry.event}</td>
+                    <td>{formatDuration(entry.duration)}</td>
                   </tr>
-                </Show>
-              </>
-            )}
-          </For>
-        </tbody>
-      </table>
+                  <Show when={entry.event === "started" && entry.command}>
+                    <tr class="history-command-row">
+                      <td />
+                      <td colspan="2">
+                        <code class="history-entry-command">$ {entry.command}</code>
+                      </td>
+                    </tr>
+                  </Show>
+                </>
+              )}
+            </For>
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 };

@@ -9,15 +9,13 @@ export function createMcpServer(serviceManager: ServiceManager, logChannel: LogC
 
   server.tool(
     "omnidev_run",
-    'Start a new process and display its output in the Desktop App. background=false (default): awaits exit, returns result — use for one-shot commands (install, build, test). background=true: waits for startup confirmation then detaches — use for long-running services (dev server, watcher). With background=true, pass readyPattern (JS regex) to resolve as soon as a matching output line appears (e.g. "listening|ready|started"); otherwise waits startupTimeout ms (default 10s). Returns startup output and status: ready/timeout/crashed.',
+    'Start a new process and display its output in the Desktop App. background=false (default): awaits exit and returns result — use for one-shot commands (install, build, test). background=true: starts the process and returns immediately — use for long-running services (dev server, watcher). With background=true, Claude will be notified via context if the process crashes.',
     {
       id: z.string(),
       command: z.string(),
       background: z.boolean().default(false),
-      readyPattern: z.string().optional(),
-      startupTimeout: z.number().int().min(1000).max(60_000).default(10_000),
     },
-    async ({ id, command, background, readyPattern, startupTimeout }) => {
+    async ({ id, command, background }) => {
       try {
         if (!background) {
           const result = await serviceManager.run(id, command);
@@ -30,22 +28,9 @@ export function createMcpServer(serviceManager: ServiceManager, logChannel: LogC
           return { content: [{ type: 'text' as const, text: summary + output }], isError: !succeeded };
         }
 
-        let pattern: RegExp | undefined;
-        if (readyPattern) {
-          try { pattern = new RegExp(readyPattern); }
-          catch { return { content: [{ type: 'text' as const, text: `Invalid readyPattern: ${readyPattern}` }], isError: true }; }
-        }
-
-        const result = await serviceManager.runAndWaitForReady(id, command, { readyPattern: pattern, timeoutMs: startupTimeout });
-        const output = result.lines.length > 0 ? `\n${result.lines.join('\n')}` : '';
-
-        if (result.status === 'crashed') {
-          return { content: [{ type: 'text' as const, text: `Process '${id}' crashed during startup.${output}` }], isError: true };
-        }
-        const label = result.status === 'ready'
-          ? `Process '${id}' is ready (pattern matched).`
-          : `Process '${id}' started (still running after ${startupTimeout}ms).`;
-        return { content: [{ type: 'text' as const, text: label + output }] };
+        // fire-and-forget: spawn and return immediately
+        serviceManager.run(id, command);
+        return { content: [{ type: 'text' as const, text: `Process '${id}' started in background.` }] };
       } catch (err) {
         return { content: [{ type: 'text' as const, text: (err as Error).message }], isError: true };
       }
