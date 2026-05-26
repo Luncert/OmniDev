@@ -5,7 +5,8 @@ export type ServiceState = "running" | "stopped" | "crashed";
 export interface StateHistoryEntry {
   timestamp: number;
   event: "started" | "stopped" | "crashed";
-  duration?: number; // ms in previous state
+  duration?: number;
+  command?: string;
 }
 
 export interface Service {
@@ -49,6 +50,8 @@ const [state, setState] = createStore<AppState>({
 
 export { state };
 
+export const RUN_SEPARATOR = "\x00__RUN_SEPARATOR__\x00";
+
 export function setConnectionStatus(status: ConnectionStatus) {
   setState("connectionStatus", status);
 }
@@ -71,6 +74,12 @@ export function handleStateEvent(serviceId: string, newState: ServiceState, time
 
       const svc = s.services[serviceId];
       if (command) svc.command = command;
+
+      // insert separator when restarting (service already existed)
+      if (newState === "running" && svc.lines.length > 0) {
+        svc.lines.push(RUN_SEPARATOR);
+      }
+
       svc.state = newState;
 
       if (newState === "crashed") svc.crashCount += 1;
@@ -80,7 +89,12 @@ export function handleStateEvent(serviceId: string, newState: ServiceState, time
 
       const eventName =
         newState === "running" ? "started" : newState === "stopped" ? "stopped" : "crashed";
-      svc.history.unshift({ timestamp, event: eventName, duration });
+      svc.history.unshift({
+        timestamp,
+        event: eventName,
+        duration,
+        command: eventName === "started" ? (command ?? svc.command) || undefined : undefined,
+      });
 
       if (newState === "running") svc.startedAt = timestamp;
     })

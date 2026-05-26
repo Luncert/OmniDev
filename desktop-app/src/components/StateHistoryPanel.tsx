@@ -1,8 +1,7 @@
-import { Component, For, onMount } from "solid-js";
+import { Component, For, onMount, Show } from "solid-js";
 import { StateHistoryEntry } from "../store";
 
 interface Props {
-  command: string;
   history: StateHistoryEntry[];
   onClose: () => void;
 }
@@ -39,10 +38,6 @@ const StateHistoryPanel: Component<Props> = (props) => {
         <span>State History</span>
         <button class="history-close" onClick={props.onClose}>✕</button>
       </div>
-      <div class="history-command">
-        <span class="history-command-label">$</span>
-        <code class="history-command-text">{props.command || "—"}</code>
-      </div>
       <table class="history-table">
         <thead>
           <tr>
@@ -54,11 +49,21 @@ const StateHistoryPanel: Component<Props> = (props) => {
         <tbody>
           <For each={props.history}>
             {(entry) => (
-              <tr>
-                <td>{formatTs(entry.timestamp)}</td>
-                <td>{entry.event}</td>
-                <td>{formatDuration(entry.duration)}</td>
-              </tr>
+              <>
+                <tr>
+                  <td>{formatTs(entry.timestamp)}</td>
+                  <td>{entry.event}</td>
+                  <td>{formatDuration(entry.duration)}</td>
+                </tr>
+                <Show when={entry.event === "started" && entry.command}>
+                  <tr class="history-command-row">
+                    <td />
+                    <td colspan="2">
+                      <code class="history-entry-command">$ {entry.command}</code>
+                    </td>
+                  </tr>
+                </Show>
+              </>
             )}
           </For>
         </tbody>

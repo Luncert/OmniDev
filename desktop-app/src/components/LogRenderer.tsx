@@ -1,4 +1,5 @@
 import { Component, createSignal, createEffect } from "solid-js";
+import { RUN_SEPARATOR } from "../store";
 
 interface Props {
   lines: string[];
@@ -9,7 +10,6 @@ const LogRenderer: Component<Props> = (props) => {
   const [autoScroll, setAutoScroll] = createSignal(true);
 
   createEffect(() => {
-    // access lines to track dependency
     void props.lines.length;
     if (autoScroll() && containerRef) {
       containerRef.scrollTop = containerRef.scrollHeight;
@@ -25,14 +25,12 @@ const LogRenderer: Component<Props> = (props) => {
 
   return (
     <div class="log-renderer-wrap">
-      <div
-        ref={containerRef}
-        class="log-renderer"
-        onScroll={onScroll}
-      >
-        {props.lines.map((line, i) => (
-          <div class="log-line" data-idx={i}>{line}</div>
-        ))}
+      <div ref={containerRef} class="log-renderer" onScroll={onScroll}>
+        {props.lines.map((line, i) =>
+          line === RUN_SEPARATOR
+            ? <div class="log-separator" data-idx={i} />
+            : <div class="log-line" data-idx={i}>{line}</div>
+        )}
       </div>
       {!autoScroll() && (
         <button

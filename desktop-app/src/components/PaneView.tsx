@@ -156,7 +156,6 @@ const PaneView: Component<Props> = (props) => {
       {/* State History Panel */}
       <Show when={historyOpen() && service()}>
         <StateHistoryPanel
-          command={service()!.command}
           history={service()!.history}
           onClose={() => setHistoryOpen(false)}
         />
