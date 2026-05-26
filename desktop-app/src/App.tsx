@@ -4,7 +4,8 @@ import { startEventListener } from "./events";
 import PaneView from "./components/PaneView";
 import "./App.css";
 
-const MIN_PANE_W = 280;
+const MIN_PANE_W = 800;
+const MIN_PANE_H = 600;
 
 const App: Component = () => {
   let gridRef: HTMLDivElement | undefined;
@@ -17,8 +18,9 @@ const App: Component = () => {
     if (w === 0 || h === 0) return;
     const paneCount = activeTab()?.panes.length ?? 1;
     const maxCols = Math.max(1, Math.floor(w / MIN_PANE_W));
+    const maxRows = Math.max(1, Math.floor(h / MIN_PANE_H));
     const cols = Math.min(paneCount, maxCols);
-    const rows = Math.ceil(paneCount / cols);
+    const rows = Math.min(Math.ceil(paneCount / cols), maxRows);
     const prev = gridLayout();
     if (cols !== prev.cols || rows !== prev.rows) setGridLayout({ cols, rows });
   });
