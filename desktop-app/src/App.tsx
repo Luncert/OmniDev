@@ -144,7 +144,7 @@ const App: Component = () => {
       >
         <Show
           when={activeTab() && activeTab()!.panes.length > 0}
-          fallback={<div class="empty-state">Waiting for Claude Code to start services…</div>}
+          fallback={<div class="empty-state">Waiting for AI to start processes…</div>}
         >
           <For each={pagePanes()}>
             {(pane) => (
