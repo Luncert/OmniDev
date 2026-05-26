@@ -10,6 +10,7 @@ export interface StateHistoryEntry {
 
 export interface Service {
   id: string;
+  command: string;
   state: ServiceState;
   startedAt: number;
   crashCount: number;
@@ -52,12 +53,13 @@ export function setConnectionStatus(status: ConnectionStatus) {
   setState("connectionStatus", status);
 }
 
-export function handleStateEvent(serviceId: string, newState: ServiceState, timestamp: number) {
+export function handleStateEvent(serviceId: string, newState: ServiceState, timestamp: number, command?: string) {
   setState(
     produce((s) => {
       if (!s.services[serviceId]) {
         s.services[serviceId] = {
           id: serviceId,
+          command: command ?? "",
           state: newState,
           startedAt: timestamp,
           crashCount: 0,
@@ -68,7 +70,7 @@ export function handleStateEvent(serviceId: string, newState: ServiceState, time
       }
 
       const svc = s.services[serviceId];
-      void svc.state; // track previous state for future use
+      if (command) svc.command = command;
       svc.state = newState;
 
       if (newState === "crashed") svc.crashCount += 1;
@@ -91,6 +93,7 @@ export function handleLogEvent(serviceId: string, line: string) {
       if (!s.services[serviceId]) {
         s.services[serviceId] = {
           id: serviceId,
+          command: "",
           state: "running",
           startedAt: Date.now(),
           crashCount: 0,

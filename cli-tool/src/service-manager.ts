@@ -21,6 +21,7 @@ export interface StateEvent {
   serviceId: string;
   state: ServiceState;
   timestamp: number;
+  command?: string;
 }
 
 export interface RunResult {
@@ -49,7 +50,7 @@ export class ServiceManager extends EventEmitter {
     const entry: ServiceEntry = { process: child, state: 'running', startedAt: Date.now(), command };
     this.#services.set(id, entry);
 
-    this.emit('state', { type: 'state', serviceId: id, state: 'running', timestamp: Date.now() });
+    this.emit('state', { type: 'state', serviceId: id, state: 'running', timestamp: Date.now(), command });
 
     const tail: string[] = [];
     const TAIL_SIZE = 20;

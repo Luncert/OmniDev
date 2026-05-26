@@ -278,6 +278,29 @@ html, body, #root {
   font-size: 14px;
 }
 
+.history-command {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--color-border);
+  background: #111;
+}
+
+.history-command-label {
+  color: var(--color-text-secondary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+.history-command-text {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--color-text-primary);
+  word-break: break-all;
+}
+
 .history-table { width: 100%; border-collapse: collapse; font-size: 12px; }
 
 .history-table th,

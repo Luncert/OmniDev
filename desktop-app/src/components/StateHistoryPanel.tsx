@@ -2,6 +2,7 @@ import { Component, For, onMount } from "solid-js";
 import { StateHistoryEntry } from "../store";
 
 interface Props {
+  command: string;
   history: StateHistoryEntry[];
   onClose: () => void;
 }
@@ -37,6 +38,10 @@ const StateHistoryPanel: Component<Props> = (props) => {
       <div class="history-panel-header">
         <span>State History</span>
         <button class="history-close" onClick={props.onClose}>✕</button>
+      </div>
+      <div class="history-command">
+        <span class="history-command-label">$</span>
+        <code class="history-command-text">{props.command || "—"}</code>
       </div>
       <table class="history-table">
         <thead>

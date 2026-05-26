@@ -14,6 +14,7 @@ interface OmniDevEvent {
   line?: string;
   state?: "running" | "stopped" | "crashed";
   timestamp?: number;
+  command?: string;
   name?: string;
   paneId?: string;
   direction?: "horizontal" | "vertical";
@@ -39,7 +40,7 @@ export async function startEventListener() {
 
       case "state":
         if (data.serviceId && data.state) {
-          handleStateEvent(data.serviceId, data.state, data.timestamp ?? Date.now());
+          handleStateEvent(data.serviceId, data.state, data.timestamp ?? Date.now(), data.command);
         }
         break;
 
