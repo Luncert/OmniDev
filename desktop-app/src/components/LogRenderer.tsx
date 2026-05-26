@@ -1,13 +1,11 @@
 import { Component, createSignal, createEffect, onMount, onCleanup, For } from "solid-js";
 import { RUN_SEPARATOR } from "../store";
 import { parseAnsi } from "../ansi";
+import { computeWindow, ROW_HEIGHT } from "../virtualWindow";
 
 interface Props {
   lines: string[];
 }
-
-const ROW_HEIGHT = 18;
-const OVERSCAN = 20;
 
 const LogRenderer: Component<Props> = (props) => {
   let containerRef: HTMLDivElement | undefined;
@@ -18,23 +16,20 @@ const LogRenderer: Component<Props> = (props) => {
   const [scrollTop, setScrollTop] = createSignal(0);
   const [clientHeight, setClientHeight] = createSignal(300);
 
-  // Derived visible range
-  const startIdx = () => Math.max(0, Math.floor(scrollTop() / ROW_HEIGHT) - OVERSCAN);
-  const endIdx = () => Math.min(
-    props.lines.length,
-    Math.ceil((scrollTop() + clientHeight()) / ROW_HEIGHT) + OVERSCAN
-  );
+  const window = () => computeWindow({
+    scrollTop: scrollTop(),
+    clientHeight: clientHeight(),
+    lineCount: props.lines.length,
+  });
 
   // Sync padding divs and auto-scroll
   createEffect(() => {
-    const total = props.lines.length * ROW_HEIGHT;
-    const start = startIdx();
-    const end = endIdx();
-    if (topPadRef) topPadRef.style.height = `${start * ROW_HEIGHT}px`;
-    if (bottomPadRef) bottomPadRef.style.height = `${Math.max(0, (props.lines.length - end) * ROW_HEIGHT)}px`;
-    void total; // track dependency
+    const { startIdx, endIdx, topPadHeight, bottomPadHeight } = window();
+    void startIdx; void endIdx; // track dependency
+    if (topPadRef) topPadRef.style.height = `${topPadHeight}px`;
+    if (bottomPadRef) bottomPadRef.style.height = `${bottomPadHeight}px`;
     if (autoScroll() && containerRef) {
-      containerRef.scrollTop = total;
+      containerRef.scrollTop = containerRef.scrollHeight;
     }
   });
 
@@ -57,32 +52,37 @@ const LogRenderer: Component<Props> = (props) => {
     setAutoScroll(sh - st - ch < 4);
   }
 
-  const visibleLines = () => props.lines.slice(startIdx(), endIdx());
+  const visibleLines = () => {
+    const { startIdx, endIdx } = window();
+    return props.lines.slice(startIdx, endIdx);
+  };
 
   return (
     <div class="log-renderer-wrap">
       <div ref={containerRef} class="log-renderer" onScroll={onScroll}>
         <div ref={topPadRef} />
         <div>
-          {visibleLines().map((line, localI) => {
-            const i = startIdx() + localI;
-            if (line === RUN_SEPARATOR) return <div class="log-separator" data-idx={i} />;
-            const spans = parseAnsi(line);
-            return (
-              <div class="log-line" data-idx={i}>
-                <For each={spans}>
-                  {(span) => {
-                    const style: Record<string, string> = {};
-                    if (span.fg) style.color = span.fg;
-                    if (span.bg) style["background-color"] = span.bg;
-                    if (span.bold) style["font-weight"] = "bold";
-                    if (span.dim) style.opacity = "0.6";
-                    return <span style={style}>{span.text}</span>;
-                  }}
-                </For>
-              </div>
-            );
-          })}
+          <For each={visibleLines()}>
+            {(line, localI) => {
+              const i = () => window().startIdx + localI();
+              if (line === RUN_SEPARATOR) return <div class="log-separator" data-idx={i()} />;
+              const spans = parseAnsi(line);
+              return (
+                <div class="log-line" data-idx={i()}>
+                  <For each={spans}>
+                    {(span) => {
+                      const style: Record<string, string> = {};
+                      if (span.fg) style.color = span.fg;
+                      if (span.bg) style["background-color"] = span.bg;
+                      if (span.bold) style["font-weight"] = "bold";
+                      if (span.dim) style.opacity = "0.6";
+                      return <span style={style}>{span.text}</span>;
+                    }}
+                  </For>
+                </div>
+              );
+            }}
+          </For>
         </div>
         <div ref={bottomPadRef} />
       </div>

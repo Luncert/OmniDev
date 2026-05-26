@@ -290,9 +290,8 @@ html, body, #root {
 }
 
 .log-separator {
-  height: 10px;
+  height: 18px;
   background: var(--color-border);
-  margin: 3px 0;
   border-radius: 2px;
 }
 
