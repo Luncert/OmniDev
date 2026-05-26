@@ -25,6 +25,7 @@ export interface StateEvent {
   state: ServiceState;
   timestamp: number;
   command?: string;
+  snapshot?: boolean;
 }
 
 export interface RunResult {
@@ -204,6 +205,7 @@ export class ServiceManager extends EventEmitter {
         state: entry.state,
         timestamp: entry.startedAt,
         command: entry.command,
+        snapshot: true,
       });
       for (const line of this.#tails.get(id) ?? []) {
         events.push({ type: 'log', serviceId: id, line });

@@ -57,6 +57,30 @@ export function setConnectionStatus(status: ConnectionStatus) {
   setState("connectionStatus", status);
 }
 
+export function handleSnapshotEvent(serviceId: string, newState: ServiceState, timestamp: number, command?: string) {
+  setState(
+    produce((s) => {
+      if (!s.services[serviceId]) {
+        s.services[serviceId] = {
+          id: serviceId,
+          command: command ?? "",
+          state: newState,
+          startedAt: timestamp,
+          crashCount: 0,
+          history: [{ timestamp, event: newState === "running" ? "started" : newState === "stopped" ? "stopped" : "crashed", command }],
+          lines: [],
+        };
+        ensurePaneForService(s, serviceId);
+      } else {
+        const svc = s.services[serviceId];
+        svc.state = newState;
+        svc.startedAt = timestamp;
+        if (command) svc.command = command;
+      }
+    })
+  );
+}
+
 export function handleStateEvent(serviceId: string, newState: ServiceState, timestamp: number, command?: string) {
   setState(
     produce((s) => {

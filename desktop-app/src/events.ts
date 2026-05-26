@@ -1,6 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import {
   handleStateEvent,
+  handleSnapshotEvent,
   handleLogEvent,
   handleCreateTab,
   handleSplitPane,
@@ -15,6 +16,7 @@ interface OmniDevEvent {
   state?: "running" | "stopped" | "crashed";
   timestamp?: number;
   command?: string;
+  snapshot?: boolean;
   name?: string;
   paneId?: string;
   direction?: "horizontal" | "vertical";
@@ -40,7 +42,11 @@ export async function startEventListener() {
 
       case "state":
         if (data.serviceId && data.state) {
-          handleStateEvent(data.serviceId, data.state, data.timestamp ?? Date.now(), data.command);
+          if (data.snapshot) {
+            handleSnapshotEvent(data.serviceId, data.state, data.timestamp ?? Date.now(), data.command);
+          } else {
+            handleStateEvent(data.serviceId, data.state, data.timestamp ?? Date.now(), data.command);
+          }
         }
         break;
 
