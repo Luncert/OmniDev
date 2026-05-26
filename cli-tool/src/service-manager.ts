@@ -27,7 +27,19 @@ export interface StateEvent {
 export interface RunResult {
   exitCode: number | null;
   signal: string | null;
-  tailLines: string[];  // last N lines of output (stdout+stderr combined)
+  tailLines: string[];
+}
+
+export interface StartupOptions {
+  readyPattern?: RegExp;
+  timeoutMs?: number;
+}
+
+export type StartupStatus = 'ready' | 'timeout' | 'crashed';
+
+export interface StartupResult {
+  status: StartupStatus;
+  lines: string[];
 }
 
 export interface ServiceManager {
@@ -40,7 +52,7 @@ export interface ServiceManager {
 export class ServiceManager extends EventEmitter {
   readonly #services = new Map<string, ServiceEntry>();
 
-  run(id: string, command: string): Promise<RunResult> {
+  #spawnService(id: string, command: string): { exitPromise: Promise<RunResult> } {
     const existing = this.#services.get(id);
     if (existing?.state === 'running') {
       throw new Error(`Service '${id}' is already running`);
@@ -53,6 +65,7 @@ export class ServiceManager extends EventEmitter {
     this.emit('state', { type: 'state', serviceId: id, state: 'running', timestamp: Date.now(), command });
 
     const tail: string[] = [];
+    this.#tails.set(id, tail);
     const TAIL_SIZE = 20;
 
     const emitLines = (chunk: Buffer) => {
@@ -67,7 +80,7 @@ export class ServiceManager extends EventEmitter {
     child.stdout?.on('data', emitLines);
     child.stderr?.on('data', emitLines);
 
-    return new Promise((resolve) => {
+    const exitPromise = new Promise<RunResult>((resolve) => {
       child.on('exit', (code: number | null, signal: NodeJS.Signals | null) => {
         const state: ServiceState = code === 0 || signal === 'SIGTERM' ? 'stopped' : 'crashed';
         entry.state = state;
@@ -75,6 +88,56 @@ export class ServiceManager extends EventEmitter {
         this.emit('state', { type: 'state', serviceId: id, state, timestamp: Date.now() });
         resolve({ exitCode: code, signal, tailLines: [...tail] });
       });
+    });
+
+    return { exitPromise };
+  }
+
+  run(id: string, command: string): Promise<RunResult> {
+    const { exitPromise } = this.#spawnService(id, command);
+    return exitPromise;
+  }
+
+  runAndWaitForReady(id: string, command: string, opts: StartupOptions = {}): Promise<StartupResult> {
+    const { readyPattern, timeoutMs = 10_000 } = opts;
+    this.#spawnService(id, command);
+
+    const collected: string[] = [];
+
+    return new Promise<StartupResult>((resolve) => {
+      let settled = false;
+      let timer: ReturnType<typeof setTimeout>;
+
+      const settle = (result: StartupResult) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        this.removeListener('log', onLog);
+        this.removeListener('state', onState);
+        resolve(result);
+      };
+
+      const onLog = (e: LogEvent) => {
+        if (e.serviceId !== id) return;
+        collected.push(e.line);
+        if (readyPattern?.test(e.line)) {
+          settle({ status: 'ready', lines: [...collected] });
+        }
+      };
+
+      const onState = (e: StateEvent) => {
+        if (e.serviceId !== id) return;
+        if (e.state === 'crashed' || e.state === 'stopped') {
+          settle({ status: 'crashed', lines: [...collected] });
+        }
+      };
+
+      timer = setTimeout(() => {
+        settle({ status: 'timeout', lines: [...collected] });
+      }, timeoutMs);
+
+      this.on('log', onLog);
+      this.on('state', onState);
     });
   }
 
@@ -96,4 +159,11 @@ export class ServiceManager extends EventEmitter {
       void this.run(id, cmd);
     }
   }
+
+  getTailLines(id: string): string[] {
+    if (!this.#services.has(id)) throw new Error(`Service '${id}' not found`);
+    return this.#tails.get(id) ?? [];
+  }
+
+  readonly #tails = new Map<string, string[]>();
 }
