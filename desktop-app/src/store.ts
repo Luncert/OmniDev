@@ -11,6 +11,7 @@ export interface StateHistoryEntry {
 
 export interface Service {
   id: string;
+  instanceId: string;
   command: string;
   state: ServiceState;
   startedAt: number;
@@ -57,31 +58,40 @@ export function setConnectionStatus(status: ConnectionStatus) {
   setState("connectionStatus", status);
 }
 
-export function handleReset() {
+export function handleReset(instanceId: string) {
   setState(
     produce((s) => {
-      s.services = {};
-      // Unbind all panes — they'll be rebound when snapshot arrives
+      // collect serviceIds belonging to this instance
+      const ownIds = new Set(
+        Object.values(s.services)
+          .filter((svc) => svc.instanceId === instanceId)
+          .map((svc) => svc.id)
+      );
+      // remove their services
+      for (const id of ownIds) delete s.services[id];
+      // unbind panes that were showing those services; remove if tab has other panes
       for (const tab of s.tabs) {
-        for (const pane of tab.panes) {
-          pane.serviceId = null;
+        tab.panes = tab.panes.filter((p) => {
+          if (p.serviceId && ownIds.has(p.serviceId)) return false;
+          return true;
+        });
+        // ensure every tab keeps at least one pane
+        if (tab.panes.length === 0) {
+          tab.panes = [{ id: crypto.randomUUID(), serviceId: null }];
+          tab.page = 0;
         }
-      }
-      // Keep only one pane per tab
-      for (const tab of s.tabs) {
-        tab.panes = [{ id: crypto.randomUUID(), serviceId: null }];
-        tab.page = 0;
       }
     })
   );
 }
 
-export function handleSnapshotEvent(serviceId: string, newState: ServiceState, timestamp: number, command?: string) {
+export function handleSnapshotEvent(serviceId: string, newState: ServiceState, timestamp: number, command?: string, instanceId = "") {
   setState(
     produce((s) => {
       if (!s.services[serviceId]) {
         s.services[serviceId] = {
           id: serviceId,
+          instanceId,
           command: command ?? "",
           state: newState,
           startedAt: timestamp,
@@ -94,18 +104,20 @@ export function handleSnapshotEvent(serviceId: string, newState: ServiceState, t
         const svc = s.services[serviceId];
         svc.state = newState;
         svc.startedAt = timestamp;
+        svc.instanceId = instanceId;
         if (command) svc.command = command;
       }
     })
   );
 }
 
-export function handleStateEvent(serviceId: string, newState: ServiceState, timestamp: number, command?: string) {
+export function handleStateEvent(serviceId: string, newState: ServiceState, timestamp: number, command?: string, instanceId = "") {
   setState(
     produce((s) => {
       if (!s.services[serviceId]) {
         s.services[serviceId] = {
           id: serviceId,
+          instanceId,
           command: command ?? "",
           state: newState,
           startedAt: timestamp,
@@ -145,12 +157,13 @@ export function handleStateEvent(serviceId: string, newState: ServiceState, time
   );
 }
 
-export function handleLogEvent(serviceId: string, line: string) {
+export function handleLogEvent(serviceId: string, line: string, instanceId = "") {
   setState(
     produce((s) => {
       if (!s.services[serviceId]) {
         s.services[serviceId] = {
           id: serviceId,
+          instanceId,
           command: "",
           state: "running",
           startedAt: Date.now(),

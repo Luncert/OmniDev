@@ -1,10 +1,12 @@
+import { randomUUID } from 'crypto';
 import { ServiceManager } from './service-manager.js';
 import { LogChannel } from './log-channel.js';
 import { startControlChannel } from './control-channel.js';
 import { createMcpServer, runMcpServer } from './mcp-server.js';
 
+const instanceId = randomUUID();
 const serviceManager = new ServiceManager();
-const logChannel = new LogChannel();
+const logChannel = new LogChannel(instanceId);
 
 serviceManager.on('log', (event) => logChannel.push(event));
 serviceManager.on('state', (event) => logChannel.push(event));

@@ -12,6 +12,7 @@ import {
 
 interface OmniDevEvent {
   type: string;
+  instanceId?: string;
   serviceId?: string;
   line?: string;
   state?: "running" | "stopped" | "crashed";
@@ -36,21 +37,21 @@ export async function startEventListener() {
 
     switch (data.type) {
       case "reset":
-        handleReset();
+        if (data.instanceId) handleReset(data.instanceId);
         break;
 
       case "log":
         if (data.serviceId && data.line != null) {
-          handleLogEvent(data.serviceId, data.line);
+          handleLogEvent(data.serviceId, data.line, data.instanceId);
         }
         break;
 
       case "state":
         if (data.serviceId && data.state) {
           if (data.snapshot) {
-            handleSnapshotEvent(data.serviceId, data.state, data.timestamp ?? Date.now(), data.command);
+            handleSnapshotEvent(data.serviceId, data.state, data.timestamp ?? Date.now(), data.command, data.instanceId);
           } else {
-            handleStateEvent(data.serviceId, data.state, data.timestamp ?? Date.now(), data.command);
+            handleStateEvent(data.serviceId, data.state, data.timestamp ?? Date.now(), data.command, data.instanceId);
           }
         }
         break;

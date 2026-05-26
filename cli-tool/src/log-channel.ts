@@ -9,18 +9,20 @@ const MAX_BUFFER = 1000;
 
 export class LogChannel {
   readonly #buffer: string[] = [];
+  readonly #instanceId: string;
   #req: http.ClientRequest | null = null;
   #connected = false;
 
   onConnect?: () => void;
 
-  constructor() {
+  constructor(instanceId: string) {
+    this.#instanceId = instanceId;
     this.#tryConnect();
     setInterval(() => this.push({ type: 'heartbeat' }), 3000);
   }
 
   push(event: OmniDevEvent): void {
-    const json = JSON.stringify(event);
+    const json = JSON.stringify({ ...event, instanceId: this.#instanceId });
     if (this.#connected && this.#req) {
       try {
         this.#req.write(`data: ${json}\n\n`);
