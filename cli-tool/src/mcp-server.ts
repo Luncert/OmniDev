@@ -54,6 +54,7 @@ export function createMcpServer(serviceManager: ServiceManager, logChannel: LogC
   );
 
   server.tool(
+    "omnidev_stop",
     "Stop a running process by ID. Use this when the user asks to stop, kill, or terminate a process.",
     { id: z.string().describe('Process name (the id used in omnidev_run)') },
     async ({ id }) => {
