@@ -37,10 +37,11 @@ const App: Component = () => {
           setTabPage(tab.id, digit);
         }
       } else if (e.altKey && !e.metaKey) {
-        // Option+N: switch tab (0-indexed)
-        if (digit < state.tabs.length) {
+        // Option+N: switch to tab whose name is N
+        const target = state.tabs.find((t) => t.name === String(digit + 1));
+        if (target) {
           e.preventDefault();
-          setActiveTab(state.tabs[digit].id);
+          setActiveTab(target.id);
         }
       }
     };
