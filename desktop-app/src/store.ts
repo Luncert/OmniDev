@@ -127,8 +127,8 @@ export function handleLogEvent(serviceId: string, line: string) {
 export function handleCreateTab(name: string) {
   setState(
     produce((s) => {
-      const id = `tab-${Date.now()}`;
-      s.tabs.push({ id, name, panes: [{ id: `pane-${Date.now()}`, serviceId: null }], page: 0 });
+      const id = crypto.randomUUID();
+      s.tabs.push({ id, name, panes: [{ id: crypto.randomUUID(), serviceId: null }], page: 0 });
       s.activeTabId = id;
     })
   );
@@ -140,7 +140,7 @@ export function handleSplitPane(paneId: string, _direction: "horizontal" | "vert
       for (const tab of s.tabs) {
         const idx = tab.panes.findIndex((p) => p.id === paneId);
         if (idx !== -1) {
-          tab.panes.splice(idx + 1, 0, { id: `pane-${Date.now()}`, serviceId: null });
+          tab.panes.splice(idx + 1, 0, { id: crypto.randomUUID(), serviceId: null });
           break;
         }
       }
@@ -202,5 +202,5 @@ function ensurePaneForService(s: AppState, serviceId: string) {
   }
 
   // otherwise add a new pane
-  tab.panes.push({ id: `pane-${Date.now()}-${serviceId}`, serviceId });
+  tab.panes.push({ id: crypto.randomUUID(), serviceId });
 }

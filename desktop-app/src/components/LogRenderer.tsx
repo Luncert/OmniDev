@@ -1,4 +1,4 @@
-import { Component, createSignal, createEffect, onMount, onCleanup, For } from "solid-js";
+import { Component, createSignal, createEffect, onMount, onCleanup, For, untrack } from "solid-js";
 import { RUN_SEPARATOR } from "../store";
 import { parseAnsi } from "../ansi";
 import { computeWindow } from "../virtualWindow";
@@ -10,8 +10,6 @@ interface Props {
 const LogRenderer: Component<Props> = (props) => {
   let wrapRef: HTMLDivElement | undefined;
   let containerRef: HTMLDivElement | undefined;
-  let topPadRef: HTMLDivElement | undefined;
-  let bottomPadRef: HTMLDivElement | undefined;
 
   const [autoScroll, setAutoScroll] = createSignal(true);
   const [scrollTop, setScrollTop] = createSignal(0);
@@ -23,20 +21,18 @@ const LogRenderer: Component<Props> = (props) => {
     lineCount: props.lines.length,
   });
 
-  // Sync padding divs and auto-scroll
+  // Auto-scroll when new lines arrive — only depends on line count.
+  // Uses untrack for autoScroll/containerRef to avoid feedback loops.
   createEffect(() => {
-    const { startIdx, endIdx, topPadHeight, bottomPadHeight } = window();
-    void startIdx; void endIdx; // track dependency
-    if (topPadRef) topPadRef.style.height = `${topPadHeight}px`;
-    if (bottomPadRef) bottomPadRef.style.height = `${bottomPadHeight}px`;
-    if (autoScroll() && containerRef) {
-      containerRef.scrollTop = containerRef.scrollHeight;
+    void props.lines.length; // track only line count
+    if (untrack(autoScroll) && containerRef) {
+      const el = containerRef;
+      // defer until after DOM update so scrollHeight is current
+      queueMicrotask(() => { el.scrollTop = el.scrollHeight; });
     }
   });
 
   // Observe wrapRef (the outer flex container), not containerRef.
-  // wrapRef.clientHeight is set by the flex parent and never changes due to
-  // our own padding div mutations — avoiding a ResizeObserver feedback loop.
   onMount(() => {
     if (!wrapRef) return;
     const ro = new ResizeObserver(() => {
@@ -53,7 +49,6 @@ const LogRenderer: Component<Props> = (props) => {
     const sh = containerRef.scrollHeight;
     const ch = containerRef.clientHeight;
     setScrollTop(st);
-    // clientHeight is maintained by ResizeObserver; no need to update here
     setAutoScroll(sh - st - ch < 4);
   }
 
@@ -65,7 +60,7 @@ const LogRenderer: Component<Props> = (props) => {
   return (
     <div ref={wrapRef} class="log-renderer-wrap">
       <div ref={containerRef} class="log-renderer" onScroll={onScroll}>
-        <div ref={topPadRef} />
+        <div style={{ height: `${window().topPadHeight}px` }} />
         <div>
           <For each={visibleLines()}>
             {(line, localI) => {
@@ -89,7 +84,7 @@ const LogRenderer: Component<Props> = (props) => {
             }}
           </For>
         </div>
-        <div ref={bottomPadRef} />
+        <div style={{ height: `${window().bottomPadHeight}px` }} />
       </div>
       {!autoScroll() && (
         <button
