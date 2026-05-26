@@ -1,4 +1,4 @@
-import { Component, For, Show, onMount, onCleanup, createSignal, createEffect } from "solid-js";
+import { Component, For, Show, onMount, onCleanup, createSignal } from "solid-js";
 import { state, setActiveTab, setTabPage, removePane } from "./store";
 import { startEventListener } from "./events";
 import PaneView from "./components/PaneView";
@@ -10,20 +10,6 @@ const MIN_PANE_H = 300;
 const App: Component = () => {
   let gridRef: HTMLDivElement | undefined;
   const [gridSize, setGridSize] = createSignal({ w: 0, h: 0 });
-  const [gridLayout, setGridLayout] = createSignal({ cols: 1, rows: 1 });
-
-  // recompute layout whenever container size OR pane count changes
-  createEffect(() => {
-    const paneCount = activeTab()?.panes.length ?? 1;
-    const { w, h } = gridSize();
-    if (w === 0 || h === 0) return;
-    const maxCols = Math.max(1, Math.floor(w / MIN_PANE_W));
-    const maxRows = Math.max(1, Math.floor(h / MIN_PANE_H));
-    const cols = Math.min(paneCount, maxCols);
-    const rows = Math.min(Math.ceil(paneCount / cols), maxRows);
-    const prev = gridLayout();
-    if (cols !== prev.cols || rows !== prev.rows) setGridLayout({ cols, rows });
-  });
 
   onMount(() => {
     startEventListener();
@@ -44,7 +30,22 @@ const App: Component = () => {
 
   const activeTab = () => state.tabs.find((t) => t.id === state.activeTabId) ?? state.tabs[0];
 
-  const perPage = () => gridLayout().cols * gridLayout().rows;
+  // cols: how many columns fit in the window (capped by total pane count)
+  const cols = () => {
+    const { w } = gridSize();
+    if (w === 0) return 1;
+    const total = activeTab()?.panes.length ?? 1;
+    return Math.min(total, Math.max(1, Math.floor(w / MIN_PANE_W)));
+  };
+
+  // max rows that fit vertically
+  const maxRows = () => {
+    const { h } = gridSize();
+    if (h === 0) return 1;
+    return Math.max(1, Math.floor(h / MIN_PANE_H));
+  };
+
+  const perPage = () => cols() * maxRows();
 
   const totalPages = () => {
     const tab = activeTab();
@@ -64,6 +65,9 @@ const App: Component = () => {
     const start = currentPage() * perPage();
     return tab.panes.slice(start, start + perPage());
   };
+
+  // rows for the current page: actual pane count on this page, capped by maxRows
+  const rows = () => Math.min(Math.ceil(pagePanes().length / cols()), maxRows());
 
   return (
     <div class="app">
@@ -109,8 +113,8 @@ const App: Component = () => {
         ref={gridRef}
         class="pane-grid"
         style={{
-          "grid-template-columns": `repeat(${gridLayout().cols}, 1fr)`,
-          "grid-template-rows": `repeat(${gridLayout().rows}, 1fr)`,
+          "grid-template-columns": `repeat(${cols()}, 1fr)`,
+          "grid-template-rows": `repeat(${rows()}, 1fr)`,
         }}
       >
         <Show
