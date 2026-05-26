@@ -1,4 +1,5 @@
 import { Component, createSignal, createEffect, onMount, onCleanup, For, untrack } from "solid-js";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { RUN_SEPARATOR } from "../store";
 import { parseAnsi } from "../ansi";
 import { computeWindow } from "../virtualWindow";
@@ -94,6 +95,17 @@ const LogRenderer: Component<Props> = (props) => {
                       if (span.bg) style["background-color"] = span.bg;
                       if (span.bold) style["font-weight"] = "bold";
                       if (span.dim) style.opacity = "0.6";
+                      if (span.url) {
+                        return (
+                          <span
+                            style={style}
+                            class="log-url"
+                            onClick={(e) => { if (e.metaKey) { e.preventDefault(); void openUrl(span.url!); } }}
+                          >
+                            {span.text}
+                          </span>
+                        );
+                      }
                       return <span style={style}>{span.text}</span>;
                     }}
                   </For>

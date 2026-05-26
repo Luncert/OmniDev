@@ -331,6 +331,17 @@ html, body, #root {
   word-break: break-all;
 }
 
+.log-url {
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  cursor: default;
+}
+
+.log-url:hover {
+  text-decoration-style: solid;
+  cursor: pointer;
+}
+
 /* CRITICAL: height must equal ROW_HEIGHT (18px) in virtualWindow.ts */
 .log-separator {
   height: 18px;

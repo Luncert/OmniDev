@@ -4,6 +4,7 @@ export interface AnsiSpan {
   bg?: string;
   bold?: boolean;
   dim?: boolean;
+  url?: string;
 }
 
 const ANSI_COLORS: Record<number, string> = {
@@ -21,6 +22,19 @@ const ANSI_BG: Record<number, string> = {
 };
 
 const ESC_RE = /\x1b\[([0-9;]*)m/g;
+const URL_RE = /https?:\/\/[^\s\x1b]*/g;
+
+function splitUrls(text: string, base: Omit<AnsiSpan, 'text' | 'url'>): AnsiSpan[] {
+  const result: AnsiSpan[] = [];
+  let last = 0;
+  for (const m of text.matchAll(URL_RE)) {
+    if (m.index! > last) result.push({ ...base, text: text.slice(last, m.index) });
+    result.push({ ...base, text: m[0], url: m[0] });
+    last = m.index! + m[0].length;
+  }
+  if (last < text.length) result.push({ ...base, text: text.slice(last) });
+  return result.length > 0 ? result : [{ ...base, text }];
+}
 
 export function parseAnsi(line: string): AnsiSpan[] {
   const spans: AnsiSpan[] = [];
@@ -32,7 +46,7 @@ export function parseAnsi(line: string): AnsiSpan[] {
 
   for (const match of line.matchAll(ESC_RE)) {
     const textBefore = line.slice(lastIndex, match.index);
-    if (textBefore) spans.push({ text: textBefore, fg, bg, bold: bold || undefined, dim: dim || undefined });
+    if (textBefore) spans.push(...splitUrls(textBefore, { fg, bg, bold: bold || undefined, dim: dim || undefined }));
     lastIndex = match.index! + match[0].length;
 
     const codes = match[1] === "" ? [0] : match[1].split(";").map(Number);
@@ -47,7 +61,7 @@ export function parseAnsi(line: string): AnsiSpan[] {
   }
 
   const tail = line.slice(lastIndex);
-  if (tail) spans.push({ text: tail, fg, bg, bold: bold || undefined, dim: dim || undefined });
+  if (tail) spans.push(...splitUrls(tail, { fg, bg, bold: bold || undefined, dim: dim || undefined }));
 
   return spans.length > 0 ? spans : [{ text: line }];
 }
