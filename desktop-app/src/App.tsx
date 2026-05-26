@@ -9,7 +9,7 @@ const MIN_PANE_H = 200;
 
 const App: Component = () => {
   let gridRef: HTMLDivElement | undefined;
-  const [gridLayout, setGridLayout] = createSignal({ cols: 1, rows: 1 });
+  const [gridLayout, setGridLayout] = createSignal({ cols: 0, rows: 0 });
 
   onMount(() => {
     startEventListener();
@@ -28,12 +28,16 @@ const App: Component = () => {
 
   const activeTab = () => state.tabs.find((t) => t.id === state.activeTabId) ?? state.tabs[0];
 
-  const perPage = () => gridLayout().cols * gridLayout().rows;
+  const perPage = () => {
+    const { cols, rows } = gridLayout();
+    return cols > 0 && rows > 0 ? cols * rows : null;
+  };
 
   const totalPages = () => {
+    const pp = perPage();
     const tab = activeTab();
-    if (!tab || tab.panes.length === 0) return 1;
-    return Math.ceil(tab.panes.length / perPage());
+    if (!pp || !tab || tab.panes.length === 0) return 1;
+    return Math.ceil(tab.panes.length / pp);
   };
 
   const currentPage = () => {
@@ -43,10 +47,11 @@ const App: Component = () => {
   };
 
   const pagePanes = () => {
+    const pp = perPage();
     const tab = activeTab();
-    if (!tab) return [];
-    const start = currentPage() * perPage();
-    return tab.panes.slice(start, start + perPage());
+    if (!pp || !tab) return [];
+    const start = currentPage() * pp;
+    return tab.panes.slice(start, start + pp);
   };
 
   return (
@@ -98,8 +103,8 @@ const App: Component = () => {
         ref={gridRef}
         class="pane-grid"
         style={{
-          "grid-template-columns": `repeat(${gridLayout().cols}, 1fr)`,
-          "grid-template-rows": `repeat(${gridLayout().rows}, 1fr)`,
+          "grid-template-columns": gridLayout().cols > 0 ? `repeat(${gridLayout().cols}, 1fr)` : undefined,
+          "grid-template-rows": gridLayout().rows > 0 ? `repeat(${gridLayout().rows}, 1fr)` : undefined,
         }}
       >
         <Show
