@@ -17,6 +17,10 @@ const App: Component = () => {
     // Listen for tray click → activate tab
     listen<string>("omnidev://activate-tab", (e) => setActiveTab(e.payload));
 
+    // Restore saved zoom
+    const savedZoom = parseFloat(localStorage.getItem("omnidev.zoom") ?? "1");
+    invoke("set_zoom", { factor: savedZoom });
+
     if (!gridRef) return;
 
     const measure = () => {
@@ -31,6 +35,18 @@ const App: Component = () => {
     ro.observe(gridRef);
 
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey && !e.altKey) {
+        if (e.code === "Equal" || e.code === "Minus") {
+          e.preventDefault();
+          const current = parseFloat(localStorage.getItem("omnidev.zoom") ?? "1");
+          const next = e.code === "Equal"
+            ? Math.min(2.0, Math.round((current + 0.1) * 10) / 10)
+            : Math.max(0.5, Math.round((current - 0.1) * 10) / 10);
+          localStorage.setItem("omnidev.zoom", String(next));
+          invoke("set_zoom", { factor: next });
+          return;
+        }
+      }
       const codeDigit = e.code.startsWith("Digit") ? parseInt(e.code[5]) - 1 : -1;
       if (codeDigit === -1) return;
       if (e.metaKey && !e.altKey) {

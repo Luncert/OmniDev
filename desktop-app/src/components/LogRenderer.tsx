@@ -6,6 +6,13 @@ import { computeWindow } from "../virtualWindow";
 
 interface Props {
   lines: string[];
+  onAtBottom?: () => void;
+  onNotAtBottom?: () => void;
+  ref?: (api: LogRendererApi) => void;
+}
+
+export interface LogRendererApi {
+  scrollToBottom: () => void;
 }
 
 const LogRenderer: Component<Props> = (props) => {
@@ -16,15 +23,18 @@ const LogRenderer: Component<Props> = (props) => {
   const [scrollTop, setScrollTop] = createSignal(0);
   const [clientHeight, setClientHeight] = createSignal(300);
 
-  // Flag to suppress onScroll reactions to our own programmatic scrolls.
   let programmingScroll = false;
 
   function scrollToBottom() {
     if (!containerRef) return;
     programmingScroll = true;
     containerRef.scrollTop = containerRef.scrollHeight;
-    // reset flag after the scroll event fires (next task, not microtask)
     setTimeout(() => { programmingScroll = false; }, 0);
+  }
+
+  // Expose API to parent
+  if (props.ref) {
+    props.ref({ scrollToBottom });
   }
 
   const win = () => computeWindow({
@@ -33,11 +43,9 @@ const LogRenderer: Component<Props> = (props) => {
     lineCount: props.lines.length,
   });
 
-  // Auto-scroll when new lines arrive — tracks only line count.
   createEffect(() => {
     void props.lines.length;
     if (untrack(autoScroll)) {
-      // rAF: wait for Solid DOM update + browser layout before reading scrollHeight
       requestAnimationFrame(scrollToBottom);
     }
   });
@@ -59,14 +67,16 @@ const LogRenderer: Component<Props> = (props) => {
     const ch = containerRef.clientHeight;
     const atBottom = sh - st - ch < 4;
     if (atBottom) {
-      // Pin signal to max and mark auto-scroll on. Ignore further momentum
-      // events once already at bottom to suppress Mac inertia jitter.
       if (!autoScroll()) {
         setAutoScroll(true);
         setScrollTop(sh - ch);
+        props.onAtBottom?.();
       }
     } else {
-      if (autoScroll()) setAutoScroll(false);
+      if (autoScroll()) {
+        setAutoScroll(false);
+        props.onNotAtBottom?.();
+      }
       setScrollTop(st);
     }
   }
@@ -116,17 +126,6 @@ const LogRenderer: Component<Props> = (props) => {
         </div>
         <div style={{ height: `${win().bottomPadHeight}px` }} />
       </div>
-      {!autoScroll() && (
-        <button
-          class="jump-to-bottom"
-          onClick={() => {
-            setAutoScroll(true);
-            scrollToBottom();
-          }}
-        >
-          ↓ Jump to bottom
-        </button>
-      )}
     </div>
   );
 };

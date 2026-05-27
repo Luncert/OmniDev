@@ -57,16 +57,13 @@ describe("handleStateEvent — separator insertion", () => {
     expect(state.services[id].lines).toEqual([]);
   });
 
-  it("inserts RUN_SEPARATOR when service restarts after having logs", () => {
+  it("clears logs when service restarts", () => {
     const id = svc();
     handleStateEvent(id, "running", Date.now());
     handleLogEvent(id, "before restart");
     handleStateEvent(id, "stopped", Date.now());
     handleStateEvent(id, "running", Date.now());
-    const lines = state.services[id].lines;
-    expect(lines).toContain(RUN_SEPARATOR);
-    const sepIdx = lines.indexOf(RUN_SEPARATOR);
-    expect(lines[sepIdx - 1]).toBe("before restart");
+    expect(state.services[id].lines).toEqual([]);
   });
 
   it("does NOT insert separator when restarting with empty buffer", () => {
@@ -74,7 +71,6 @@ describe("handleStateEvent — separator insertion", () => {
     handleStateEvent(id, "running", Date.now());
     handleStateEvent(id, "stopped", Date.now());
     handleStateEvent(id, "running", Date.now());
-    // buffer was empty, no separator
     expect(state.services[id].lines).toEqual([]);
   });
 

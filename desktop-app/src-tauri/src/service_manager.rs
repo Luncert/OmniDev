@@ -34,6 +34,7 @@ struct ServiceEntry {
     pid: Option<u32>,
     lines: Vec<String>,
     tab: Option<String>,
+    stopping: bool,
 }
 
 pub struct ServiceManager {
@@ -75,13 +76,12 @@ impl ServiceManager {
         {
             let mut svcs = self.services.lock().unwrap();
             if let Some(existing) = svcs.get_mut(&id) {
-                if !existing.lines.is_empty() {
-                    existing.lines.push("\x00__RUN_SEPARATOR__\x00".to_string());
-                }
+                existing.lines.clear();
                 existing.state = ServiceState::Running;
                 existing.started_at = now_ms();
                 existing.pid = Some(pid);
                 existing.command = command.clone();
+                existing.stopping = false;
             } else {
                 svcs.insert(
                     id.clone(),
@@ -92,6 +92,7 @@ impl ServiceManager {
                         pid: Some(pid),
                         lines: Vec::new(),
                         tab: None,
+                        stopping: false,
                     },
                 );
             }
@@ -111,19 +112,20 @@ impl ServiceManager {
                     Ok(s) => s.code().unwrap_or(1),
                     Err(_) => 1,
                 };
-                let new_state = if exit_code == 0 {
-                    ServiceState::Stopped
-                } else {
-                    ServiceState::Crashed
-                };
-                let cmd = {
+                let (new_state, cmd) = {
                     let mut svcs = services.lock().unwrap();
                     if let Some(svc) = svcs.get_mut(&id_exit) {
+                        let new_state = if svc.stopping || exit_code == 0 {
+                            ServiceState::Stopped
+                        } else {
+                            ServiceState::Crashed
+                        };
                         svc.state = new_state.clone();
                         svc.pid = None;
-                        svc.command.clone()
+                        svc.stopping = false;
+                        (new_state, svc.command.clone())
                     } else {
-                        String::new()
+                        (ServiceState::Stopped, String::new())
                     }
                 };
                 let payload = serde_json::json!({
@@ -243,28 +245,18 @@ impl ServiceManager {
 
     pub fn stop(&self, id: &str) -> Result<(), String> {
         let pid = {
-            let svcs = self.services.lock().unwrap();
-            svcs.get(id)
-                .ok_or_else(|| format!("service '{id}' not found"))?
-                .pid
+            let mut svcs = self.services.lock().unwrap();
+            let svc = svcs
+                .get_mut(id)
+                .ok_or_else(|| format!("service '{id}' not found"))?;
+            svc.stopping = true;
+            svc.pid
         };
 
         if let Some(p) = pid {
             kill_process_group(p);
         }
 
-        let cmd = {
-            let mut svcs = self.services.lock().unwrap();
-            if let Some(svc) = svcs.get_mut(id) {
-                svc.state = ServiceState::Stopped;
-                svc.pid = None;
-                svc.command.clone()
-            } else {
-                String::new()
-            }
-        };
-
-        self.emit_state(id, &ServiceState::Stopped, &cmd, false);
         Ok(())
     }
 
@@ -275,7 +267,13 @@ impl ServiceManager {
                 .or_else(|| svcs.get(id).map(|s| s.command.clone()))
                 .ok_or_else(|| format!("service '{id}' not found"))?
         };
-        let pid = self.services.lock().unwrap().get(id).and_then(|s| s.pid);
+        let pid = {
+            let mut svcs = self.services.lock().unwrap();
+            if let Some(svc) = svcs.get_mut(id) {
+                svc.stopping = true;
+            }
+            svcs.get(id).and_then(|s| s.pid)
+        };
         if let Some(p) = pid {
             kill_process_group(p);
         }

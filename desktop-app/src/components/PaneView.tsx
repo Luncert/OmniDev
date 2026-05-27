@@ -1,6 +1,6 @@
 import { Component, Show, createSignal, onMount, onCleanup } from "solid-js";
 import { state } from "../store";
-import LogRenderer from "./LogRenderer";
+import LogRenderer, { LogRendererApi } from "./LogRenderer";
 import StateHistoryPanel from "./StateHistoryPanel";
 
 interface Props {
@@ -18,6 +18,8 @@ const PaneView: Component<Props> = (props) => {
   const [restartInFlight, setRestartInFlight] = createSignal(false);
   const [toastMsg, setToastMsg] = createSignal<string | null>(null);
   const [tick, setTick] = createSignal(0);
+  const [notAtBottom, setNotAtBottom] = createSignal(false);
+  let logApi: LogRendererApi | undefined;
 
   onMount(() => {
     const id = setInterval(() => setTick((t) => t + 1), 1000);
@@ -160,7 +162,12 @@ const PaneView: Component<Props> = (props) => {
               </button>
             </div>
           </Show>
-          <LogRenderer lines={service()!.lines} />
+          <LogRenderer
+            lines={service()!.lines}
+            ref={(api) => { logApi = api; }}
+            onNotAtBottom={() => setNotAtBottom(true)}
+            onAtBottom={() => setNotAtBottom(false)}
+          />
         </Show>
         <Show when={!service()}>
           <div class="empty-state">Waiting for AI to start process…</div>
@@ -172,6 +179,11 @@ const PaneView: Component<Props> = (props) => {
         <span class="footer-event">{lastEventText()}</span>
         <Show when={uptime()}>
           <span class="footer-uptime">{uptime()}</span>
+        </Show>
+        <Show when={notAtBottom()}>
+          <button class="footer-scroll-btn" onClick={() => { setNotAtBottom(false); logApi?.scrollToBottom(); }}>
+            ↓ Bottom
+          </button>
         </Show>
         <Show when={service()}>
           <button class="footer-history-btn" onClick={() => setHistoryOpen(!historyOpen())}>

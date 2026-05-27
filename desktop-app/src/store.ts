@@ -143,9 +143,9 @@ export function handleStateEvent(serviceId: string, newState: ServiceState, time
       const svc = s.services[serviceId];
       if (command) svc.command = command;
 
-      // insert separator when restarting (service already existed)
-      if (newState === "running" && svc.lines.length > 0) {
-        svc.lines.push(RUN_SEPARATOR);
+      // clear logs when restarting
+      if (newState === "running") {
+        svc.lines = [];
       }
 
       svc.state = newState;

@@ -112,7 +112,7 @@ pub fn run() {
                 _ => {}
             }
         })
-        .invoke_handler(tauri::generate_handler![open_main_window, activate_tab, request_snapshot])
+        .invoke_handler(tauri::generate_handler![open_main_window, activate_tab, request_snapshot, set_zoom])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
@@ -167,6 +167,13 @@ fn activate_tab(app: AppHandle, tab_id: String) {
         app.set_activation_policy(tauri::ActivationPolicy::Regular).ok();
         let _ = win.show();
         let _ = win.set_focus();
+    }
+}
+
+#[tauri::command]
+fn set_zoom(app: AppHandle, factor: f64) {
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.set_zoom(factor);
     }
 }
 
