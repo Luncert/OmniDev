@@ -8,6 +8,9 @@ interface Props {
   serviceId: string | null;
   isOnlyPane: boolean;
   onRemove: () => void;
+  initialScrollTop?: number;
+  initialAutoScroll?: boolean;
+  onScrollChange?: (scrollTop: number, autoScroll: boolean) => void;
 }
 
 const CONTROL_PORT = 7001;
@@ -18,7 +21,7 @@ const PaneView: Component<Props> = (props) => {
   const [restartInFlight, setRestartInFlight] = createSignal(false);
   const [toastMsg, setToastMsg] = createSignal<string | null>(null);
   const [tick, setTick] = createSignal(0);
-  const [notAtBottom, setNotAtBottom] = createSignal(false);
+  const [notAtBottom, setNotAtBottom] = createSignal(!(props.initialAutoScroll ?? true));
   let logApi: LogRendererApi | undefined;
 
   onMount(() => {
@@ -165,6 +168,9 @@ const PaneView: Component<Props> = (props) => {
           <LogRenderer
             lines={service()!.lines}
             ref={(api) => { logApi = api; }}
+            initialScrollTop={props.initialScrollTop}
+            initialAutoScroll={props.initialAutoScroll}
+            onScrollChange={props.onScrollChange}
             onNotAtBottom={() => setNotAtBottom(true)}
             onAtBottom={() => setNotAtBottom(false)}
           />

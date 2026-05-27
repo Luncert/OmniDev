@@ -6,8 +6,11 @@ import { computeWindow } from "../virtualWindow";
 
 interface Props {
   lines: string[];
+  initialScrollTop?: number;
+  initialAutoScroll?: boolean;
   onAtBottom?: () => void;
   onNotAtBottom?: () => void;
+  onScrollChange?: (scrollTop: number, autoScroll: boolean) => void;
   ref?: (api: LogRendererApi) => void;
 }
 
@@ -19,8 +22,8 @@ const LogRenderer: Component<Props> = (props) => {
   let wrapRef: HTMLDivElement | undefined;
   let containerRef: HTMLDivElement | undefined;
 
-  const [autoScroll, setAutoScroll] = createSignal(true);
-  const [scrollTop, setScrollTop] = createSignal(0);
+  const [autoScroll, setAutoScroll] = createSignal(props.initialAutoScroll ?? true);
+  const [scrollTop, setScrollTop] = createSignal(props.initialScrollTop ?? 0);
   const [clientHeight, setClientHeight] = createSignal(300);
 
   let programmingScroll = false;
@@ -57,6 +60,18 @@ const LogRenderer: Component<Props> = (props) => {
       if (h !== clientHeight()) setClientHeight(h);
     });
     ro.observe(wrapRef);
+
+    // Restore non-bottom scroll position after first layout
+    if (!(props.initialAutoScroll ?? true) && (props.initialScrollTop ?? 0) > 0) {
+      requestAnimationFrame(() => {
+        if (containerRef) {
+          programmingScroll = true;
+          containerRef.scrollTop = props.initialScrollTop!;
+          setTimeout(() => { programmingScroll = false; }, 0);
+        }
+      });
+    }
+
     onCleanup(() => ro.disconnect());
   });
 
@@ -71,6 +86,7 @@ const LogRenderer: Component<Props> = (props) => {
         setAutoScroll(true);
         setScrollTop(sh - ch);
         props.onAtBottom?.();
+        props.onScrollChange?.(sh - ch, true);
       }
     } else {
       if (autoScroll()) {
@@ -78,6 +94,7 @@ const LogRenderer: Component<Props> = (props) => {
         props.onNotAtBottom?.();
       }
       setScrollTop(st);
+      props.onScrollChange?.(st, false);
     }
   }
 

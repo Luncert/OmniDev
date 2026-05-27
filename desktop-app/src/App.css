@@ -310,8 +310,7 @@ body,
   color: var(--color-text-primary);
   background: var(--color-bg);
   scrollbar-width: thin;
-  scrollbar-color: #333 transparent;
-}
+  scrollbar-color: var(--color-accent) transparent;}
 
 /* CRITICAL: .log-line must not have margin, border, or vertical padding —
    any extra height breaks the ROW_HEIGHT=18 invariant and causes virtual
@@ -433,8 +432,7 @@ body,
   flex: 1;
   overflow-y: auto;
   scrollbar-width: thin;
-  scrollbar-color: #333 transparent;
-}
+  scrollbar-color: var(--color-accent) transparent;}
 
 .history-table {
   width: 100%;

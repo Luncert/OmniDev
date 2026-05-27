@@ -10,6 +10,7 @@ import "./App.css";
 const App: Component = () => {
   let gridRef: HTMLDivElement | undefined;
   const [gridSize, setGridSize] = createSignal({ w: 0, h: 0 });
+  const scrollStates = new Map<string, { scrollTop: number; autoScroll: boolean }>();
 
   onMount(() => {
     startEventListener();
@@ -182,6 +183,9 @@ const App: Component = () => {
                 serviceId={pane.serviceId}
                 isOnlyPane={pagePanes().length === 1}
                 onRemove={() => removePane(pane.id)}
+                initialScrollTop={scrollStates.get(pane.id)?.scrollTop}
+                initialAutoScroll={scrollStates.get(pane.id)?.autoScroll}
+                onScrollChange={(scrollTop, autoScroll) => scrollStates.set(pane.id, { scrollTop, autoScroll })}
               />
             )}
           </For>
