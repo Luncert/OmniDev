@@ -1,6 +1,8 @@
-import { Component, For, Show, onMount, onCleanup, createSignal } from "solid-js";
+import { Component, For, Show, onMount, onCleanup, createSignal, createEffect } from "solid-js";
 import { state, setActiveTab, setTabPage, removePane } from "./store";
 import { startEventListener } from "./events";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import PaneView from "./components/PaneView";
 import "./App.css";
 
@@ -13,6 +15,10 @@ const App: Component = () => {
 
   onMount(() => {
     startEventListener();
+
+    // Listen for tray click → activate tab
+    listen<string>("omnidev://activate-tab", (e) => setActiveTab(e.payload));
+
     if (!gridRef) return;
 
     const measure = () => {
@@ -51,6 +57,21 @@ const App: Component = () => {
       ro.disconnect();
       window.removeEventListener("keydown", onKeyDown);
     });
+  });
+
+  // Sync tray menu whenever tabs or service states change
+  createEffect(() => {
+    const tabs = state.tabs.map((tab) => ({
+      id: tab.id,
+      name: tab.name,
+      panes: tab.panes
+        .filter((p) => p.serviceId !== null)
+        .map((p) => ({
+          service_id: p.serviceId!,
+          state: state.services[p.serviceId!]?.state ?? "stopped",
+        })),
+    }));
+    invoke("update_tray", { tabs }).catch(() => {});
   });
 
   const activeTab = () => state.tabs.find((t) => t.id === state.activeTabId) ?? state.tabs[0];
