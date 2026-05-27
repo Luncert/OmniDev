@@ -20,6 +20,7 @@ pub type SharedManager = Arc<ServiceManager>;
 pub struct RunBody {
     pub id: String,
     pub command: String,
+    pub tab: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -66,9 +67,21 @@ pub async fn run_service(
 ) -> Response {
     let (tx, rx) = broadcast::channel::<String>(512);
 
-    match mgr.spawn_service(body.id, body.command, Some(tx)) {
+    if let Some(tab) = &body.tab {
+        mgr.emit_ui_event(serde_json::json!({
+            "type": "ensure_tab",
+            "name": tab,
+            "serviceId": body.id,
+        }));
+    }
+
+    match mgr.spawn_service(body.id.clone(), body.command, Some(tx)) {
         Err(e) => return err(e),
         Ok(()) => {}
+    }
+
+    if let Some(tab) = &body.tab {
+        mgr.set_service_tab(&body.id, tab);
     }
 
     let stream = BroadcastStream::new(rx)

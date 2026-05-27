@@ -82,9 +82,6 @@ func init() {
 		restartCmd,
 		listCmd,
 		outputCmd,
-		createTabCmd,
-		splitPaneCmd,
-		bindPaneCmd,
 	)
 }
 
@@ -93,12 +90,27 @@ func init() {
 var runBackground bool
 
 var runCmd = &cobra.Command{
-	Use:   "run <id> <command>",
-	Short: "Start a process and stream its output",
-	Args:  cobra.ExactArgs(2),
+	Use:   "run <[tab/]id> <command>",
+	Short: "Start a service and stream its output",
+	Long: `Start a service. The first argument can be a plain service ID or "Tab/ID"
+to place the service in a named tab (created if it does not exist).`,
+	Args: cobra.ExactArgs(2),
 	Run: func(cmd *cobra.Command, args []string) {
-		id, command := args[0], args[1]
-		body := map[string]string{"id": id, "command": command}
+		path, command := args[0], args[1]
+
+		var tabName, serviceID string
+		if idx := strings.Index(path, "/"); idx >= 0 {
+			tabName = path[:idx]
+			serviceID = path[idx+1:]
+		} else {
+			serviceID = path
+		}
+
+		body := map[string]any{"id": serviceID, "command": command}
+		if tabName != "" {
+			body["tab"] = tabName
+		}
+
 		resp, err := doJSON("POST", "/services/run", body)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "error:", err)
@@ -108,7 +120,7 @@ var runCmd = &cobra.Command{
 
 		if runBackground {
 			resp.Body.Close()
-			fmt.Printf("Process '%s' started in background.\n", id)
+			fmt.Printf("Service '%s' started in background.\n", serviceID)
 			return
 		}
 
@@ -210,7 +222,7 @@ var outputLines int
 
 var outputCmd = &cobra.Command{
 	Use:   "output <id>",
-	Short: "Get recent output lines from a process",
+	Short: "Get recent output lines from a service",
 	Args:  cobra.ExactArgs(1),
 	Run: func(cmd *cobra.Command, args []string) {
 		url := fmt.Sprintf("%s/services/%s/output?lines=%d", apiBase, args[0], outputLines)
@@ -236,55 +248,4 @@ var outputCmd = &cobra.Command{
 
 func init() {
 	outputCmd.Flags().IntVarP(&outputLines, "lines", "n", 50, "Number of lines to return")
-}
-
-// ── create-tab ───────────────────────────────────────────────────────────────
-
-var createTabCmd = &cobra.Command{
-	Use:   "create-tab <name>",
-	Short: "Create a new tab in the UI",
-	Args:  cobra.ExactArgs(1),
-	Run: func(cmd *cobra.Command, args []string) {
-		resp, err := doJSON("POST", "/tabs", map[string]string{"name": args[0]})
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "error:", err)
-			os.Exit(1)
-		}
-		checkError(resp)
-		printJSONResponse(resp)
-	},
-}
-
-// ── split-pane ───────────────────────────────────────────────────────────────
-
-var splitPaneCmd = &cobra.Command{
-	Use:   "split-pane <pane-id> <horizontal|vertical>",
-	Short: "Split a pane in the UI",
-	Args:  cobra.ExactArgs(2),
-	Run: func(cmd *cobra.Command, args []string) {
-		resp, err := doJSON("POST", "/panes/"+args[0]+"/split", map[string]string{"direction": args[1]})
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "error:", err)
-			os.Exit(1)
-		}
-		checkError(resp)
-		printJSONResponse(resp)
-	},
-}
-
-// ── bind-pane ────────────────────────────────────────────────────────────────
-
-var bindPaneCmd = &cobra.Command{
-	Use:   "bind-pane <pane-id> <process-id>",
-	Short: "Bind a pane to a process",
-	Args:  cobra.ExactArgs(2),
-	Run: func(cmd *cobra.Command, args []string) {
-		resp, err := doJSON("POST", "/panes/"+args[0]+"/bind", map[string]string{"process_id": args[1]})
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "error:", err)
-			os.Exit(1)
-		}
-		checkError(resp)
-		printJSONResponse(resp)
-	},
 }

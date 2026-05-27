@@ -6,7 +6,7 @@ import StateHistoryPanel from "./StateHistoryPanel";
 interface Props {
   paneId: string;
   serviceId: string | null;
-  pagePaneCount: number;
+  isOnlyPane: boolean;
   onRemove: () => void;
 }
 
@@ -90,7 +90,7 @@ const PaneView: Component<Props> = (props) => {
           fallback={
             <div style={{ display: "flex", "align-items": "center", gap: "8px", width: "100%" }}>
               <span class="pane-unbound">Unbound — waiting for action…</span>
-              <Show when={props.pagePaneCount > 1}>
+              <Show when={!props.isOnlyPane}>
                 <button
                   class="pane-btn pane-btn--close"
                   onClick={props.onRemove}
@@ -123,11 +123,9 @@ const PaneView: Component<Props> = (props) => {
                 {restartInFlight() ? "…" : "↺"}
               </button>
             </Show>
-            <Show when={props.pagePaneCount > 1}>
-              <button class="pane-btn pane-btn--close" onClick={props.onRemove} title="Remove pane">
-                ✕
-              </button>
-            </Show>
+            <button class="pane-btn pane-btn--close" onClick={props.onRemove} title="Remove pane">
+              ✕
+            </button>
           </div>
         </Show>
       </div>

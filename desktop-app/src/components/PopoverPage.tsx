@@ -1,0 +1,86 @@
+import { Component, For, Show, createSignal, onMount, onCleanup } from "solid-js";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { startEventListener } from "../events";
+import { state, setActiveTab } from "../store";
+import "../popover.css";
+
+const PopoverPage: Component = () => {
+  const [tick, setTick] = createSignal(0);
+
+  onMount(() => {
+    startEventListener();
+    listen<string>("omnidev://activate-tab", (e) => setActiveTab(e.payload));
+    invoke("request_snapshot");
+    const id = setInterval(() => setTick((t) => t + 1), 1000);
+    onCleanup(() => clearInterval(id));
+  });
+
+  const uptime = (startedAt: number) => {
+    tick();
+    const elapsed = Math.floor((Date.now() - startedAt) / 1000);
+    const h = Math.floor(elapsed / 3600).toString().padStart(2, "0");
+    const m = Math.floor((elapsed % 3600) / 60).toString().padStart(2, "0");
+    const s = (elapsed % 60).toString().padStart(2, "0");
+    return `${h}:${m}:${s}`;
+  };
+
+  const services = () => Object.values(state.services);
+
+  function openTab(tabId: string) {
+    invoke("activate_tab", { tabId });
+  }
+
+  return (
+    <div class="popover-root">
+      <div class="popover-header">
+        <span class="popover-title">OmniDev</span>
+        <button class="popover-open-btn" onClick={() => invoke("open_main_window")}>
+          Open ↗
+        </button>
+      </div>
+
+      <Show when={services().length === 0}>
+        <div class="popover-empty">No services running</div>
+      </Show>
+
+      <For each={state.tabs}>
+        {(tab) => {
+          const boundPanes = () => tab.panes.filter((p) => p.serviceId !== null);
+          return (
+            <Show when={boundPanes().length > 0}>
+              <div class="popover-section">
+                <button class="popover-tab-name" onClick={() => openTab(tab.id)}>
+                  {tab.name}
+                </button>
+                <For each={boundPanes()}>
+                  {(pane) => {
+                    const svc = () => state.services[pane.serviceId!];
+                    return (
+                      <Show when={svc()}>
+                        <div class="popover-service-row">
+                          <span class="popover-service-id">{pane.serviceId}</span>
+                          <span class={`state-badge state-badge--${svc()!.state}`}>
+                            {svc()!.state}
+                          </span>
+                          <Show when={svc()!.state === "running"}>
+                            <span class="popover-uptime">{uptime(svc()!.startedAt)}</span>
+                          </Show>
+                          <Show when={svc()!.crashCount > 0}>
+                            <span class="crash-count">✕{svc()!.crashCount}</span>
+                          </Show>
+                        </div>
+                      </Show>
+                    );
+                  }}
+                </For>
+              </div>
+            </Show>
+          );
+        }}
+      </For>
+    </div>
+  );
+};
+
+export default PopoverPage;

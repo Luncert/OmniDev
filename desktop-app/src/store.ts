@@ -180,6 +180,27 @@ export function handleLogEvent(serviceId: string, line: string, instanceId = "")
   );
 }
 
+export function handleEnsureTab(tabName: string, serviceId: string) {
+  setState(
+    produce((s) => {
+      let tab = s.tabs.find((t) => t.name === tabName);
+      if (!tab) {
+        const id = crypto.randomUUID();
+        s.tabs.push({ id, name: tabName, panes: [{ id: crypto.randomUUID(), serviceId: null }], page: 0 });
+        s.activeTabId = id;
+        tab = s.tabs[s.tabs.length - 1];
+      }
+      // pre-bind an unbound pane in this tab, or add one
+      const unbound = tab.panes.find((p) => !p.serviceId);
+      if (unbound) {
+        unbound.serviceId = serviceId;
+      } else {
+        tab.panes.push({ id: crypto.randomUUID(), serviceId });
+      }
+    })
+  );
+}
+
 export function handleCreateTab(name: string) {
   setState(
     produce((s) => {
@@ -228,8 +249,12 @@ export function removePane(paneId: string) {
     produce((s) => {
       for (const tab of s.tabs) {
         const idx = tab.panes.findIndex((p) => p.id === paneId);
-        if (idx !== -1 && tab.panes.length > 1) {
+        if (idx !== -1) {
           tab.panes.splice(idx, 1);
+          if (tab.panes.length === 0) {
+            tab.panes.push({ id: crypto.randomUUID(), serviceId: null });
+            tab.page = 0;
+          }
           break;
         }
       }
@@ -251,6 +276,9 @@ export function setTabPage(tabId: string, page: number) {
 }
 
 function ensurePaneForService(s: AppState, serviceId: string) {
+  // skip if any pane in any tab already shows this service
+  if (s.tabs.some((t) => t.panes.some((p) => p.serviceId === serviceId))) return;
+
   // find active tab
   const tab = s.tabs.find((t) => t.id === s.activeTabId) ?? s.tabs[0];
   if (!tab) return;

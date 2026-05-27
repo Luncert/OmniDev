@@ -6,6 +6,7 @@ import {
   handleCreateTab,
   handleSplitPane,
   handleBindPane,
+  handleEnsureTab,
   handleReset,
   setConnectionStatus,
 } from "./store";
@@ -54,6 +55,10 @@ export async function startEventListener() {
             handleStateEvent(data.serviceId, data.state, data.timestamp ?? Date.now(), data.command, data.instanceId);
           }
         }
+        break;
+
+      case "ensure_tab":
+        if (data.name && data.serviceId) handleEnsureTab(data.name, data.serviceId);
         break;
 
       case "create_tab":

@@ -2,6 +2,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
 use std::process::{Command, Stdio};
+#[cfg(unix)]
+use std::os::unix::process::CommandExt;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter};
@@ -31,6 +33,7 @@ struct ServiceEntry {
     started_at: u64,
     pid: Option<u32>,
     lines: Vec<String>,
+    tab: Option<String>,
 }
 
 pub struct ServiceManager {
@@ -59,13 +62,11 @@ impl ServiceManager {
         command: String,
         sse_tx: Option<broadcast::Sender<String>>,
     ) -> Result<(), String> {
-        let mut child = Command::new("sh")
-            .arg("-c")
-            .arg(&command)
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|e| e.to_string())?;
+        let mut cmd = Command::new("sh");
+        cmd.arg("-c").arg(&command).stdout(Stdio::piped()).stderr(Stdio::piped());
+        #[cfg(unix)]
+        cmd.process_group(0);
+        let mut child = cmd.spawn().map_err(|e| e.to_string())?;
 
         let pid = child.id();
         let stdout = child.stdout.take().unwrap();
@@ -90,6 +91,7 @@ impl ServiceManager {
                         started_at: now_ms(),
                         pid: Some(pid),
                         lines: Vec::new(),
+                        tab: None,
                     },
                 );
             }
@@ -196,6 +198,34 @@ impl ServiceManager {
         let _ = self.app.emit("omnidev://event", payload.to_string());
     }
 
+    pub fn set_service_tab(&self, service_id: &str, tab: &str) {
+        let mut svcs = self.services.lock().unwrap();
+        if let Some(svc) = svcs.get_mut(service_id) {
+            svc.tab = Some(tab.to_string());
+        }
+    }
+
+    pub fn emit_snapshot(&self) {
+        let svcs = self.services.lock().unwrap();
+        for (id, svc) in svcs.iter() {
+            if let Some(tab) = &svc.tab {
+                let _ = self.app.emit("omnidev://event", serde_json::json!({
+                    "type": "ensure_tab",
+                    "name": tab,
+                    "serviceId": id,
+                }).to_string());
+            }
+            let _ = self.app.emit("omnidev://event", serde_json::json!({
+                "type": "state",
+                "serviceId": id,
+                "state": svc.state,
+                "timestamp": svc.started_at,
+                "command": svc.command,
+                "snapshot": true,
+            }).to_string());
+        }
+    }
+
     pub fn stop(&self, id: &str) -> Result<(), String> {
         let pid = {
             let svcs = self.services.lock().unwrap();
@@ -205,10 +235,7 @@ impl ServiceManager {
         };
 
         if let Some(p) = pid {
-            #[cfg(unix)]
-            unsafe {
-                libc::kill(-(p as libc::pid_t), libc::SIGTERM);
-            }
+            kill_process_group(p);
         }
 
         let cmd = {
@@ -235,11 +262,7 @@ impl ServiceManager {
         };
         let pid = self.services.lock().unwrap().get(id).and_then(|s| s.pid);
         if let Some(p) = pid {
-            #[cfg(unix)]
-            unsafe {
-                libc::kill(-(p as libc::pid_t), libc::SIGTERM);
-            }
-            std::thread::sleep(std::time::Duration::from_millis(200));
+            kill_process_group(p);
         }
         self.spawn_service(id.to_string(), command, None)
     }
@@ -264,5 +287,18 @@ impl ServiceManager {
         let svc = svcs.get(id).ok_or_else(|| format!("service '{id}' not found"))?;
         let n = lines.min(svc.lines.len());
         Ok(svc.lines[svc.lines.len() - n..].to_vec())
+    }
+}
+
+/// Send SIGTERM to the process group, wait 300 ms, then SIGKILL if still alive.
+#[cfg(unix)]
+fn kill_process_group(pid: u32) {
+    let pgid = -(pid as libc::pid_t);
+    unsafe {
+        libc::kill(pgid, libc::SIGTERM);
+    }
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    unsafe {
+        libc::kill(pgid, libc::SIGKILL);
     }
 }

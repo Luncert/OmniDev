@@ -3,11 +3,9 @@ import { state, setActiveTab, setTabPage, removePane } from "./store";
 import { startEventListener } from "./events";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { calcMaxCols, calcMaxRows, calcPerPage, calcCols, calcRows } from "./layout";
 import PaneView from "./components/PaneView";
 import "./App.css";
-
-const MIN_PANE_W = 480;
-const MIN_PANE_H = 300;
 
 const App: Component = () => {
   let gridRef: HTMLDivElement | undefined;
@@ -43,8 +41,8 @@ const App: Component = () => {
           setTabPage(tab.id, digit);
         }
       } else if (e.altKey && !e.metaKey) {
-        // Option+N: switch to tab whose name is N
-        const target = state.tabs.find((t) => t.name === String(digit + 1));
+        // Option+N: switch to Nth tab (1-indexed)
+        const target = state.tabs[digit];
         if (target) {
           e.preventDefault();
           setActiveTab(target.id);
@@ -59,8 +57,10 @@ const App: Component = () => {
     });
   });
 
-  // Sync tray menu whenever tabs or service states change
+  // Sync tray menu whenever tabs or service states change.
+  // Explicitly read every service's state so SolidJS tracks all of them.
   createEffect(() => {
+    void Object.values(state.services).map((s) => s.state);
     const tabs = state.tabs.map((tab) => ({
       id: tab.id,
       name: tab.name,
@@ -76,22 +76,16 @@ const App: Component = () => {
 
   const activeTab = () => state.tabs.find((t) => t.id === state.activeTabId) ?? state.tabs[0];
 
-  // cols: how many columns fit in the window (capped by total pane count)
-  const cols = () => {
-    const { w } = gridSize();
-    if (w === 0) return 1;
-    const total = activeTab()?.panes.length ?? 1;
-    return Math.min(total, Math.max(1, Math.floor(w / MIN_PANE_W)));
-  };
+  // maxCols: max columns the window can fit (used for perPage calculation)
+  const maxCols = () => calcMaxCols(gridSize().w);
 
-  // max rows that fit vertically
-  const maxRows = () => {
-    const { h } = gridSize();
-    if (h === 0) return 1;
-    return Math.max(1, Math.floor(h / MIN_PANE_H));
-  };
+  // maxRows: max rows that fit vertically
+  const maxRows = () => calcMaxRows(gridSize().h);
 
-  const perPage = () => cols() * maxRows();
+  const perPage = () => calcPerPage(activeTab()?.panes.length ?? 0, maxCols(), maxRows());
+
+  // cols: columns for the current page — capped by actual panes on this page
+  const cols = () => calcCols(pagePanes().length || (activeTab()?.panes.length ?? 1), maxCols());
 
   const totalPages = () => {
     const tab = activeTab();
@@ -113,7 +107,7 @@ const App: Component = () => {
   };
 
   // rows for the current page: actual pane count on this page, capped by maxRows
-  const rows = () => Math.min(Math.ceil(pagePanes().length / cols()), maxRows());
+  const rows = () => calcRows(pagePanes().length, cols(), maxRows());
 
   return (
     <div class="app">
@@ -129,14 +123,6 @@ const App: Component = () => {
               </button>
             )}
           </For>
-        </div>
-        <div class={`connection-status connection-status--${state.connectionStatus}`}>
-          <span class="connection-dot" />
-          <Show when={state.connectionStatus !== "connected"}>
-            <span class="connection-label">
-              {state.connectionStatus === "disconnected" ? "CLI Tool offline" : "Reconnecting…"}
-            </span>
-          </Show>
         </div>
       </header>
 
@@ -172,7 +158,7 @@ const App: Component = () => {
               <PaneView
                 paneId={pane.id}
                 serviceId={pane.serviceId}
-                pagePaneCount={pagePanes().length}
+                isOnlyPane={pagePanes().length === 1}
                 onRemove={() => removePane(pane.id)}
               />
             )}

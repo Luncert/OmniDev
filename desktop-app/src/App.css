@@ -1,16 +1,21 @@
 @import "./themes/quantum-void.css";
 
-*, *::before, *::after {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
 }
 
-html, body, #root {
+html,
+body,
+#root {
   height: 100%;
   background: var(--color-bg);
   color: var(--color-text-primary);
   font-family: var(--font-ui);
+  overflow: hidden;
 }
 
 /* ── App shell ─────────────────────────────────── */
@@ -53,7 +58,9 @@ html, body, #root {
   transition: color 0.15s;
 }
 
-.tab:hover { color: var(--color-text-primary); }
+.tab:hover {
+  color: var(--color-text-primary);
+}
 
 .tab--active {
   color: var(--color-text-primary);
@@ -76,9 +83,15 @@ html, body, #root {
   border-radius: 50%;
 }
 
-.connection-status--connected    .connection-dot { background: var(--color-state-running); }
-.connection-status--disconnected .connection-dot { background: var(--color-state-crashed); }
-.connection-status--reconnecting .connection-dot { background: #f59e0b; }
+.connection-status--connected .connection-dot {
+  background: var(--color-state-running);
+}
+.connection-status--disconnected .connection-dot {
+  background: var(--color-state-crashed);
+}
+.connection-status--reconnecting .connection-dot {
+  background: #f59e0b;
+}
 
 /* ── Page Bar ──────────────────────────────────── */
 .page-bar {
@@ -109,8 +122,15 @@ html, body, #root {
   transition: background 0.1s;
 }
 
-.page-bar-btn:hover { background: rgba(255,255,255,0.07); color: var(--color-text-primary); }
-.page-bar-btn--active { background: var(--color-surface-raised); border-color: var(--color-accent); color: var(--color-text-primary); }
+.page-bar-btn:hover {
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--color-text-primary);
+}
+.page-bar-btn--active {
+  background: var(--color-surface-raised);
+  border-color: var(--color-accent);
+  color: var(--color-text-primary);
+}
 
 /* ── Pane Grid ─────────────────────────────────── */
 .pane-grid {
@@ -154,8 +174,14 @@ html, body, #root {
   min-height: 36px;
 }
 
-.pane-service-id { font-weight: 600; font-size: 13px; }
-.pane-unbound { color: var(--color-text-secondary); font-size: 13px; }
+.pane-service-id {
+  font-weight: 600;
+  font-size: 13px;
+}
+.pane-unbound {
+  color: var(--color-text-secondary);
+  font-size: 13px;
+}
 
 .state-badge {
   padding: 2px 7px;
@@ -164,13 +190,29 @@ html, body, #root {
   font-weight: 500;
 }
 
-.state-badge--running  { background: rgba(34,197,94,0.15);   color: var(--color-state-running); }
-.state-badge--stopped  { background: rgba(107,114,128,0.15); color: var(--color-state-stopped); }
-.state-badge--crashed  { background: rgba(239,68,68,0.15);   color: var(--color-state-crashed); }
+.state-badge--running {
+  background: rgba(34, 197, 94, 0.15);
+  color: var(--color-state-running);
+}
+.state-badge--stopped {
+  background: rgba(107, 114, 128, 0.15);
+  color: var(--color-state-stopped);
+}
+.state-badge--crashed {
+  background: rgba(239, 68, 68, 0.15);
+  color: var(--color-state-crashed);
+}
 
-.crash-count { color: var(--color-state-crashed); font-size: 12px; }
+.crash-count {
+  color: var(--color-state-crashed);
+  font-size: 12px;
+}
 
-.pane-actions { margin-left: auto; display: flex; gap: 4px; }
+.pane-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 4px;
+}
 
 .pane-btn {
   background: transparent;
@@ -183,9 +225,16 @@ html, body, #root {
   transition: background 0.1s;
 }
 
-.pane-btn:hover:not(:disabled) { background: rgba(255,255,255,0.07); }
-.pane-btn:disabled { opacity: 0.4; cursor: not-allowed; }
-.pane-btn--inline { margin-left: 10px; }
+.pane-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.07);
+}
+.pane-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.pane-btn--inline {
+  margin-left: 10px;
+}
 
 /* ── Pane Body ─────────────────────────────────── */
 .pane-body {
@@ -197,7 +246,7 @@ html, body, #root {
 }
 
 .crash-banner {
-  background: rgba(239,68,68,0.18);
+  background: rgba(239, 68, 68, 0.18);
   border-bottom: 1px solid var(--color-state-crashed);
   color: var(--color-state-crashed);
   padding: 6px 12px;
@@ -233,7 +282,10 @@ html, body, #root {
 /* CRITICAL: .log-line must not have margin, border, or vertical padding —
    any extra height breaks the ROW_HEIGHT=18 invariant and causes virtual
    window drift (wrong scroll position, jump-to-bottom overshoots). */
-.log-line { white-space: pre-wrap; word-break: break-all; }
+.log-line {
+  white-space: pre-wrap;
+  word-break: break-all;
+}
 
 .jump-to-bottom {
   position: absolute;
@@ -249,7 +301,9 @@ html, body, #root {
   opacity: 0.9;
 }
 
-.jump-to-bottom:hover { opacity: 1; }
+.jump-to-bottom:hover {
+  opacity: 1;
+}
 
 /* ── Pane Footer ───────────────────────────────── */
 .pane-footer {
@@ -264,7 +318,9 @@ html, body, #root {
   flex-shrink: 0;
 }
 
-.footer-uptime { color: var(--color-state-running); }
+.footer-uptime {
+  color: var(--color-state-running);
+}
 
 .footer-history-btn {
   margin-left: auto;
@@ -351,7 +407,11 @@ html, body, #root {
   scrollbar-color: #333 transparent;
 }
 
-.history-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.history-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
 
 .history-table th,
 .history-table td {
@@ -360,7 +420,10 @@ html, body, #root {
   border-bottom: 1px solid var(--color-border);
 }
 
-.history-table th { color: var(--color-text-secondary); font-weight: 500; }
+.history-table th {
+  color: var(--color-text-secondary);
+  font-weight: 500;
+}
 
 /* ── Toast ─────────────────────────────────────── */
 .toast {
