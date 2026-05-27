@@ -26,5 +26,6 @@ axum = "0.8"
 tokio = { version = "1", features = ["full"] }
 bytes = "1"
 futures-util = "0.3"
-tokio-stream = "0.1"
+tokio-stream = { version = "0.1", features = ["sync"] }
+libc = "0.2"
 

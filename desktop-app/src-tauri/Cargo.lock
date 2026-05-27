@@ -751,6 +751,7 @@ dependencies = [
  "axum",
  "bytes",
  "futures-util",
+ "libc",
  "serde",
  "serde_json",
  "tauri",
@@ -3822,6 +3823,7 @@ dependencies = [
  "futures-core",
  "pin-project-lite",
  "tokio",
+ "tokio-util",
 ]
 
 [[package]]

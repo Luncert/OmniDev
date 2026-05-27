@@ -1,0 +1,268 @@
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::io::{BufRead, BufReader};
+use std::process::{Command, Stdio};
+use std::sync::{Arc, Mutex};
+use std::time::{SystemTime, UNIX_EPOCH};
+use tauri::{AppHandle, Emitter};
+use tokio::sync::broadcast;
+
+const MAX_LINES: usize = 10_000;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum ServiceState {
+    Running,
+    Stopped,
+    Crashed,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ServiceInfo {
+    pub id: String,
+    pub command: String,
+    pub state: ServiceState,
+    pub started_at: u64,
+}
+
+struct ServiceEntry {
+    command: String,
+    state: ServiceState,
+    started_at: u64,
+    pid: Option<u32>,
+    lines: Vec<String>,
+}
+
+pub struct ServiceManager {
+    services: Arc<Mutex<HashMap<String, ServiceEntry>>>,
+    app: AppHandle,
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
+}
+
+impl ServiceManager {
+    pub fn new(app: AppHandle) -> Self {
+        Self {
+            services: Arc::new(Mutex::new(HashMap::new())),
+            app,
+        }
+    }
+
+    pub fn spawn_service(
+        &self,
+        id: String,
+        command: String,
+        sse_tx: Option<broadcast::Sender<String>>,
+    ) -> Result<(), String> {
+        let mut child = Command::new("sh")
+            .arg("-c")
+            .arg(&command)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| e.to_string())?;
+
+        let pid = child.id();
+        let stdout = child.stdout.take().unwrap();
+        let stderr = child.stderr.take().unwrap();
+
+        {
+            let mut svcs = self.services.lock().unwrap();
+            if let Some(existing) = svcs.get_mut(&id) {
+                if !existing.lines.is_empty() {
+                    existing.lines.push("\x00__RUN_SEPARATOR__\x00".to_string());
+                }
+                existing.state = ServiceState::Running;
+                existing.started_at = now_ms();
+                existing.pid = Some(pid);
+                existing.command = command.clone();
+            } else {
+                svcs.insert(
+                    id.clone(),
+                    ServiceEntry {
+                        command: command.clone(),
+                        state: ServiceState::Running,
+                        started_at: now_ms(),
+                        pid: Some(pid),
+                        lines: Vec::new(),
+                    },
+                );
+            }
+        }
+
+        self.emit_state(&id, &ServiceState::Running, &command, false);
+
+        self.spawn_reader(id.clone(), stdout, sse_tx.clone());
+        self.spawn_reader(id.clone(), stderr, sse_tx.clone());
+
+        {
+            let services = Arc::clone(&self.services);
+            let app = self.app.clone();
+            let id_exit = id.clone();
+            std::thread::spawn(move || {
+                let exit_code = match child.wait() {
+                    Ok(s) => s.code().unwrap_or(1),
+                    Err(_) => 1,
+                };
+                let new_state = if exit_code == 0 {
+                    ServiceState::Stopped
+                } else {
+                    ServiceState::Crashed
+                };
+                let cmd = {
+                    let mut svcs = services.lock().unwrap();
+                    if let Some(svc) = svcs.get_mut(&id_exit) {
+                        svc.state = new_state.clone();
+                        svc.pid = None;
+                        svc.command.clone()
+                    } else {
+                        String::new()
+                    }
+                };
+                let payload = serde_json::json!({
+                    "type": "state",
+                    "serviceId": id_exit,
+                    "state": new_state,
+                    "timestamp": now_ms(),
+                    "command": cmd,
+                    "snapshot": false,
+                });
+                let _ = app.emit("omnidev://event", payload.to_string());
+
+                if let Some(tx) = sse_tx {
+                    let _ = tx.send(format!(
+                        "data: {{\"type\":\"exit\",\"exitCode\":{exit_code}}}\n\n"
+                    ));
+                }
+            });
+        }
+
+        Ok(())
+    }
+
+    fn spawn_reader<R: std::io::Read + Send + 'static>(
+        &self,
+        id: String,
+        reader: R,
+        sse_tx: Option<broadcast::Sender<String>>,
+    ) {
+        let services = Arc::clone(&self.services);
+        let app = self.app.clone();
+        std::thread::spawn(move || {
+            let buf = BufReader::new(reader);
+            for line in buf.lines().map_while(Result::ok) {
+                {
+                    let mut svcs = services.lock().unwrap();
+                    if let Some(svc) = svcs.get_mut(&id) {
+                        svc.lines.push(line.clone());
+                        if svc.lines.len() > MAX_LINES {
+                            svc.lines.remove(0);
+                        }
+                    }
+                }
+                let payload = serde_json::json!({
+                    "type": "log",
+                    "serviceId": id,
+                    "line": line,
+                });
+                let _ = app.emit("omnidev://event", payload.to_string());
+
+                if let Some(ref tx) = sse_tx {
+                    let escaped = line.replace('\\', "\\\\").replace('"', "\\\"");
+                    let _ = tx.send(format!("data: {{\"type\":\"log\",\"line\":\"{escaped}\"}}\n\n"));
+                }
+            }
+        });
+    }
+
+    fn emit_state(&self, id: &str, state: &ServiceState, command: &str, snapshot: bool) {
+        let payload = serde_json::json!({
+            "type": "state",
+            "serviceId": id,
+            "state": state,
+            "timestamp": now_ms(),
+            "command": command,
+            "snapshot": snapshot,
+        });
+        let _ = self.app.emit("omnidev://event", payload.to_string());
+    }
+
+    pub fn emit_ui_event(&self, payload: serde_json::Value) {
+        let _ = self.app.emit("omnidev://event", payload.to_string());
+    }
+
+    pub fn stop(&self, id: &str) -> Result<(), String> {
+        let pid = {
+            let svcs = self.services.lock().unwrap();
+            svcs.get(id)
+                .ok_or_else(|| format!("service '{id}' not found"))?
+                .pid
+        };
+
+        if let Some(p) = pid {
+            #[cfg(unix)]
+            unsafe {
+                libc::kill(-(p as libc::pid_t), libc::SIGTERM);
+            }
+        }
+
+        let cmd = {
+            let mut svcs = self.services.lock().unwrap();
+            if let Some(svc) = svcs.get_mut(id) {
+                svc.state = ServiceState::Stopped;
+                svc.pid = None;
+                svc.command.clone()
+            } else {
+                String::new()
+            }
+        };
+
+        self.emit_state(id, &ServiceState::Stopped, &cmd, false);
+        Ok(())
+    }
+
+    pub fn restart(&self, id: &str, new_command: Option<String>) -> Result<(), String> {
+        let command = {
+            let svcs = self.services.lock().unwrap();
+            new_command
+                .or_else(|| svcs.get(id).map(|s| s.command.clone()))
+                .ok_or_else(|| format!("service '{id}' not found"))?
+        };
+        let pid = self.services.lock().unwrap().get(id).and_then(|s| s.pid);
+        if let Some(p) = pid {
+            #[cfg(unix)]
+            unsafe {
+                libc::kill(-(p as libc::pid_t), libc::SIGTERM);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        }
+        self.spawn_service(id.to_string(), command, None)
+    }
+
+    pub fn list(&self) -> Vec<ServiceInfo> {
+        let svcs = self.services.lock().unwrap();
+        let mut result: Vec<ServiceInfo> = svcs
+            .iter()
+            .map(|(id, s)| ServiceInfo {
+                id: id.clone(),
+                command: s.command.clone(),
+                state: s.state.clone(),
+                started_at: s.started_at,
+            })
+            .collect();
+        result.sort_by_key(|s| s.started_at);
+        result
+    }
+
+    pub fn get_output(&self, id: &str, lines: usize) -> Result<Vec<String>, String> {
+        let svcs = self.services.lock().unwrap();
+        let svc = svcs.get(id).ok_or_else(|| format!("service '{id}' not found"))?;
+        let n = lines.min(svc.lines.len());
+        Ok(svc.lines[svc.lines.len() - n..].to_vec())
+    }
+}

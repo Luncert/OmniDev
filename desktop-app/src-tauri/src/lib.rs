@@ -1,14 +1,12 @@
-use axum::{body::Body, extract::State, http::StatusCode, response::Response, routing::post, Router};
-use bytes::Bytes;
-use futures_util::StreamExt;
+mod api;
+mod service_manager;
+
 use std::sync::Arc;
 use tauri::{
-    AppHandle, Emitter, Manager,
+    AppHandle, Manager,
     menu::{Menu, MenuItem, PredefinedMenuItem, Submenu},
     tray::TrayIconBuilder,
 };
-use tokio::sync::mpsc;
-use tokio_stream::wrappers::ReceiverStream;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -16,11 +14,22 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             build_tray(app.handle())?;
-            let handle = app.handle().clone();
-            tauri::async_runtime::spawn(start_log_channel_server(handle));
+
+            let mgr = Arc::new(service_manager::ServiceManager::new(app.handle().clone()));
+            let router = api::build_router(mgr);
+
+            tauri::async_runtime::spawn(async move {
+                let listener = tokio::net::TcpListener::bind("127.0.0.1:7001")
+                    .await
+                    .expect("failed to bind CLI API port 7001");
+                axum::serve(listener, router)
+                    .await
+                    .expect("CLI API server error");
+            });
+
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![update_tray])
+        .invoke_handler(tauri::generate_handler![update_tray, activate_tab])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
@@ -51,6 +60,7 @@ fn handle_menu_event(app: &AppHandle, id: &str) {
         }
         "quit" => app.exit(0),
         other if other.starts_with("pane:") => {
+            use tauri::Emitter;
             let tab_id = other.trim_start_matches("pane:");
             let _ = app.emit("omnidev://activate-tab", tab_id.to_string());
             if let Some(win) = app.get_webview_window("main") {
@@ -103,7 +113,6 @@ fn update_tray(app: AppHandle, tabs: Vec<TabInfo>) -> Result<(), String> {
 
         let refs: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> =
             sub_items.iter().map(|b| b.as_ref()).collect();
-
         let submenu = Submenu::with_items(&app, &tab.name, true, &refs)
             .map_err(|e| e.to_string())?;
         top_items.push(Box::new(submenu));
@@ -121,76 +130,11 @@ fn update_tray(app: AppHandle, tabs: Vec<TabInfo>) -> Result<(), String> {
 
     let refs: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> =
         top_items.iter().map(|b| b.as_ref()).collect();
-
     let menu = Menu::with_items(&app, &refs).map_err(|e| e.to_string())?;
     tray.set_menu(Some(menu)).map_err(|e| e.to_string())?;
 
     Ok(())
 }
 
-async fn start_log_channel_server(app: AppHandle) {
-    let state = Arc::new(app);
-    let router = Router::new()
-        .route("/events", post(events_handler))
-        .with_state(state);
-
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:7002")
-        .await
-        .expect("failed to bind Log Channel port 7002");
-
-    axum::serve(listener, router)
-        .await
-        .expect("Log Channel server error");
-}
-
-async fn events_handler(
-    State(app): State<Arc<AppHandle>>,
-    body: Body,
-) -> Response {
-    let (tx, rx) = mpsc::channel::<Result<Bytes, std::io::Error>>(1);
-    let _ = tx.send(Ok(Bytes::from_static(b" "))).await;
-
-    tokio::spawn(async move {
-        let mut stream = body.into_data_stream();
-        let mut buf = Vec::new();
-
-        while let Some(chunk) = stream.next().await {
-            match chunk {
-                Ok(bytes) => buf.extend_from_slice(&bytes),
-                Err(_) => break,
-            }
-
-            loop {
-                if let Some(pos) = find_double_newline(&buf) {
-                    let frame = buf.drain(..pos + 2).collect::<Vec<u8>>();
-                    if let Some(json) = extract_sse_data(&frame) {
-                        let _ = app.emit("omnidev://event", json);
-                    }
-                } else {
-                    break;
-                }
-            }
-        }
-        drop(tx);
-    });
-
-    Response::builder()
-        .status(StatusCode::OK)
-        .header("Content-Type", "application/octet-stream")
-        .body(Body::from_stream(ReceiverStream::new(rx)))
-        .unwrap()
-}
-
-fn find_double_newline(buf: &[u8]) -> Option<usize> {
-    buf.windows(2).position(|w| w == b"\n\n")
-}
-
-fn extract_sse_data(frame: &[u8]) -> Option<String> {
-    let text = std::str::from_utf8(frame).ok()?;
-    for line in text.lines() {
-        if let Some(rest) = line.strip_prefix("data: ") {
-            return Some(rest.to_string());
-        }
-    }
-    None
-}
+#[tauri::command]
+fn activate_tab(_app: AppHandle, _tab_id: String) {}
