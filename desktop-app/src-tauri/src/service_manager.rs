@@ -228,6 +228,19 @@ impl ServiceManager {
         events
     }
 
+    pub fn stop_all(&self) {
+        let pids: Vec<u32> = {
+            let svcs = self.services.lock().unwrap();
+            svcs.values()
+                .filter(|s| s.state == ServiceState::Running)
+                .filter_map(|s| s.pid)
+                .collect()
+        };
+        for pid in pids {
+            kill_process_group(pid);
+        }
+    }
+
     pub fn stop(&self, id: &str) -> Result<(), String> {
         let pid = {
             let svcs = self.services.lock().unwrap();

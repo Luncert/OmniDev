@@ -4,6 +4,7 @@ mod service_manager;
 use std::sync::Arc;
 use tauri::{
     AppHandle, LogicalPosition, Manager, WebviewUrl, WebviewWindowBuilder,
+    menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
 };
 
@@ -16,14 +17,26 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             #[cfg(target_os = "macos")]
-            app.set_activation_policy(tauri::ActivationPolicy::Regular);
+            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
             let icon = app.default_window_icon().unwrap().clone();
+
+            let quit_item = MenuItem::with_id(app, "quit", "Quit OmniDev", true, None::<&str>)?;
+            let tray_menu = Menu::with_items(app, &[&quit_item])?;
 
             TrayIconBuilder::with_id("main-tray")
                 .icon(icon)
                 .icon_as_template(true)
                 .tooltip("OmniDev")
+                .menu(&tray_menu)
+                .show_menu_on_left_click(false)
+                .on_menu_event(|app, event| {
+                    if event.id() == "quit" {
+                        let mgr = app.state::<Arc<service_manager::ServiceManager>>();
+                        mgr.stop_all();
+                        app.exit(0);
+                    }
+                })
                 .on_tray_icon_event(|tray, event| {
                     if let TrayIconEvent::Click {
                         button: MouseButton::Left,
@@ -82,10 +95,21 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            if window.label() == "popover" {
-                if let tauri::WindowEvent::Focused(false) = event {
-                    let _ = window.hide();
+            match window.label() {
+                "popover" => {
+                    if let tauri::WindowEvent::Focused(false) = event {
+                        let _ = window.hide();
+                    }
                 }
+                "main" => {
+                    if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                        api.prevent_close();
+                        let _ = window.hide();
+                        #[cfg(target_os = "macos")]
+                        window.app_handle().set_activation_policy(tauri::ActivationPolicy::Accessory).ok();
+                    }
+                }
+                _ => {}
             }
         })
         .invoke_handler(tauri::generate_handler![open_main_window, activate_tab, request_snapshot])
@@ -127,6 +151,8 @@ fn toggle_popover(app: &AppHandle, x: f64, y: f64) {
 #[tauri::command]
 fn open_main_window(app: AppHandle) {
     if let Some(win) = app.get_webview_window("main") {
+        #[cfg(target_os = "macos")]
+        app.set_activation_policy(tauri::ActivationPolicy::Regular).ok();
         let _ = win.show();
         let _ = win.set_focus();
     }
@@ -137,6 +163,8 @@ fn activate_tab(app: AppHandle, tab_id: String) {
     use tauri::Emitter;
     let _ = app.emit("omnidev://activate-tab", tab_id);
     if let Some(win) = app.get_webview_window("main") {
+        #[cfg(target_os = "macos")]
+        app.set_activation_policy(tauri::ActivationPolicy::Regular).ok();
         let _ = win.show();
         let _ = win.set_focus();
     }

@@ -51,6 +51,21 @@ const PaneView: Component<Props> = (props) => {
     }
   }
 
+  async function handleRemove() {
+    const svc = service();
+    if (svc?.state === "running") {
+      const confirmed = window.confirm(`Stop "${props.serviceId}" and remove pane?`);
+      if (!confirmed) return;
+      const id = props.serviceId!;
+      try {
+        await fetch(`http://127.0.0.1:${CONTROL_PORT}/services/${id}/stop`, { method: "POST" });
+      } catch {
+        // best-effort stop; remove pane regardless
+      }
+    }
+    props.onRemove();
+  }
+
   function showToast(msg: string) {
     setToastMsg(msg);
     setTimeout(() => setToastMsg(null), 4000);
@@ -123,7 +138,7 @@ const PaneView: Component<Props> = (props) => {
                 {restartInFlight() ? "…" : "↺"}
               </button>
             </Show>
-            <button class="pane-btn pane-btn--close" onClick={props.onRemove} title="Remove pane">
+            <button class="pane-btn pane-btn--close" onClick={handleRemove} title="Remove pane">
               ✕
             </button>
           </div>

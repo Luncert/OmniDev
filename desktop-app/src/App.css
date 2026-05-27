@@ -426,7 +426,7 @@ body,
   content: "";
   flex: 1;
   height: 1px;
-  background: var(--color-border);
+  background: rgba(255, 255, 255, 0.08);
 }
 
 .history-panel-body {
