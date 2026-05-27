@@ -94,6 +94,7 @@ pub fn run() {
 }
 
 fn toggle_popover(app: &AppHandle, x: f64, y: f64) {
+    use tauri::Emitter;
     if let Some(popover) = app.get_webview_window("popover") {
         if popover.is_visible().unwrap_or(false) {
             let _ = popover.hide();
@@ -101,6 +102,7 @@ fn toggle_popover(app: &AppHandle, x: f64, y: f64) {
             let _ = popover.set_position(LogicalPosition::new(x, y));
             let _ = popover.show();
             let _ = popover.set_focus();
+            let _ = popover.emit("omnidev://popover-will-show", ());
         }
     } else {
         let win = WebviewWindowBuilder::new(app, "popover", WebviewUrl::App("popover.html".into()))
@@ -117,6 +119,7 @@ fn toggle_popover(app: &AppHandle, x: f64, y: f64) {
             let _ = w.set_position(LogicalPosition::new(x, y));
             let _ = w.show();
             let _ = w.set_focus();
+            let _ = w.emit("omnidev://popover-will-show", ());
         }
     }
 }
@@ -140,7 +143,7 @@ fn activate_tab(app: AppHandle, tab_id: String) {
 }
 
 #[tauri::command]
-fn request_snapshot(app: AppHandle) {
+fn request_snapshot(app: AppHandle) -> Vec<serde_json::Value> {
     let mgr = app.state::<Arc<service_manager::ServiceManager>>();
-    mgr.emit_snapshot();
+    mgr.get_snapshot()
 }

@@ -1,17 +1,26 @@
 import { Component, For, Show, createSignal, onMount, onCleanup } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { startEventListener } from "../events";
-import { state, setActiveTab } from "../store";
+import { startEventListener, dispatchEvent } from "../events";
+import { state, setActiveTab, resetState } from "../store";
 import "../popover.css";
 
 const PopoverPage: Component = () => {
   const [tick, setTick] = createSignal(0);
 
-  onMount(() => {
-    startEventListener();
+  async function applySnapshot() {
+    const snapshot = await invoke<unknown[]>("request_snapshot");
+    resetState();
+    for (const item of snapshot) {
+      try { dispatchEvent(item as Parameters<typeof dispatchEvent>[0]); } catch (e) { console.error(e); }
+    }
+  }
+
+  onMount(async () => {
+    await startEventListener();
     listen<string>("omnidev://activate-tab", (e) => setActiveTab(e.payload));
-    invoke("request_snapshot");
+    listen("omnidev://popover-will-show", () => applySnapshot());
+    await applySnapshot();
     const id = setInterval(() => setTick((t) => t + 1), 1000);
     onCleanup(() => clearInterval(id));
   });

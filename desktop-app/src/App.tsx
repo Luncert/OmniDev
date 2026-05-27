@@ -1,5 +1,5 @@
 import { Component, For, Show, onMount, onCleanup, createSignal, createEffect } from "solid-js";
-import { state, setActiveTab, setTabPage, removePane } from "./store";
+import { state, setActiveTab, setTabPage, removePane, removeTab } from "./store";
 import { startEventListener } from "./events";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -31,18 +31,18 @@ const App: Component = () => {
     ro.observe(gridRef);
 
     const onKeyDown = (e: KeyboardEvent) => {
-      const digit = e.key >= "1" && e.key <= "9" ? parseInt(e.key) - 1 : -1;
-      if (digit === -1) return;
+      const codeDigit = e.code.startsWith("Digit") ? parseInt(e.code[5]) - 1 : -1;
+      if (codeDigit === -1) return;
       if (e.metaKey && !e.altKey) {
         // Cmd+N: switch page (0-indexed)
         const tab = activeTab();
-        if (tab && digit < totalPages()) {
+        if (tab && codeDigit < totalPages()) {
           e.preventDefault();
-          setTabPage(tab.id, digit);
+          setTabPage(tab.id, codeDigit);
         }
       } else if (e.altKey && !e.metaKey) {
         // Option+N: switch to Nth tab (1-indexed)
-        const target = state.tabs[digit];
+        const target = state.tabs[codeDigit];
         if (target) {
           e.preventDefault();
           setActiveTab(target.id);
@@ -115,12 +115,18 @@ const App: Component = () => {
         <div class="tabs">
           <For each={state.tabs}>
             {(tab) => (
-              <button
-                class={`tab ${tab.id === state.activeTabId ? "tab--active" : ""}`}
-                onClick={() => setActiveTab(tab.id)}
-              >
-                {tab.name.length > 20 ? tab.name.slice(0, 20) + "…" : tab.name}
-              </button>
+              <div class={`tab ${tab.id === state.activeTabId ? "tab--active" : ""}`}>
+                <span class="tab-name" onClick={() => setActiveTab(tab.id)}>
+                  {tab.name.length > 20 ? tab.name.slice(0, 20) + "…" : tab.name}
+                </span>
+                <Show when={state.tabs.length > 1}>
+                  <button
+                    class="tab-close"
+                    onClick={(e) => { e.stopPropagation(); removeTab(tab.id); }}
+                    title="Close tab"
+                  >✕</button>
+                </Show>
+              </div>
             )}
           </For>
         </div>

@@ -205,25 +205,27 @@ impl ServiceManager {
         }
     }
 
-    pub fn emit_snapshot(&self) {
+    pub fn get_snapshot(&self) -> Vec<serde_json::Value> {
         let svcs = self.services.lock().unwrap();
+        let mut events = Vec::new();
         for (id, svc) in svcs.iter() {
             if let Some(tab) = &svc.tab {
-                let _ = self.app.emit("omnidev://event", serde_json::json!({
+                events.push(serde_json::json!({
                     "type": "ensure_tab",
                     "name": tab,
                     "serviceId": id,
-                }).to_string());
+                }));
             }
-            let _ = self.app.emit("omnidev://event", serde_json::json!({
+            events.push(serde_json::json!({
                 "type": "state",
                 "serviceId": id,
                 "state": svc.state,
                 "timestamp": svc.started_at,
                 "command": svc.command,
                 "snapshot": true,
-            }).to_string());
+            }));
         }
+        events
     }
 
     pub fn stop(&self, id: &str) -> Result<(), String> {

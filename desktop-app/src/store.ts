@@ -54,6 +54,18 @@ export { state };
 
 export const RUN_SEPARATOR = "\x00__RUN_SEPARATOR__\x00";
 
+export function resetState() {
+  setState(
+    produce((s) => {
+      s.tabs = [{ id: DEFAULT_TAB_ID, name: "Default", panes: [{ id: crypto.randomUUID(), serviceId: null }], page: 0 }];
+      s.activeTabId = DEFAULT_TAB_ID;
+      s.services = {};
+    })
+  );
+}
+
+
+
 export function setConnectionStatus(status: ConnectionStatus) {
   setState("connectionStatus", status);
 }
@@ -183,6 +195,9 @@ export function handleLogEvent(serviceId: string, line: string, instanceId = "")
 export function handleEnsureTab(tabName: string, serviceId: string) {
   setState(
     produce((s) => {
+      // already bound somewhere — nothing to do
+      if (s.tabs.some((t) => t.panes.some((p) => p.serviceId === serviceId))) return;
+
       let tab = s.tabs.find((t) => t.name === tabName);
       if (!tab) {
         const id = crypto.randomUUID();
@@ -257,6 +272,19 @@ export function removePane(paneId: string) {
           }
           break;
         }
+      }
+    })
+  );
+}
+
+export function removeTab(tabId: string) {
+  setState(
+    produce((s) => {
+      const idx = s.tabs.findIndex((t) => t.id === tabId);
+      if (idx === -1 || s.tabs.length <= 1) return;
+      s.tabs.splice(idx, 1);
+      if (s.activeTabId === tabId) {
+        s.activeTabId = s.tabs[Math.max(0, idx - 1)].id;
       }
     })
   );

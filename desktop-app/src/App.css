@@ -46,10 +46,13 @@ body,
 }
 
 .tab {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   background: transparent;
   border: 1px solid transparent;
   color: var(--color-text-secondary);
-  padding: 4px 12px;
+  padding: 4px 8px 4px 12px;
   border-radius: 4px;
   cursor: pointer;
   font: inherit;
@@ -66,6 +69,32 @@ body,
   color: var(--color-text-primary);
   border-color: var(--color-accent);
   background: var(--color-surface-raised);
+}
+
+.tab-name {
+  cursor: pointer;
+}
+
+.tab-close {
+  background: transparent;
+  border: none;
+  color: var(--color-text-secondary);
+  font-size: 10px;
+  line-height: 1;
+  padding: 1px 2px;
+  border-radius: 3px;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.1s;
+}
+
+.tab:hover .tab-close {
+  opacity: 1;
+}
+
+.tab-close:hover {
+  color: var(--color-text-primary);
+  background: rgba(255, 255, 255, 0.1);
 }
 
 /* ── Connection Status ─────────────────────────── */
