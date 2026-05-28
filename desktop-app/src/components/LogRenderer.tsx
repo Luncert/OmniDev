@@ -1,7 +1,7 @@
 import { Component, createSignal, createEffect, onMount, onCleanup, For, untrack } from "solid-js";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { RUN_SEPARATOR } from "../store";
-import { parseAnsi } from "../ansi";
+import { parseAnsi, AnsiSpan } from "../ansi";
 import { computeWindow } from "../virtualWindow";
 import { initHighlight, highlightLine, HighlightSpan } from "../highlight";
 
@@ -19,7 +19,6 @@ export interface LogRendererApi {
   scrollToBottom: () => void;
 }
 
-// Kick off grammar loading as soon as the module is imported
 initHighlight().catch(() => {});
 
 const LogRenderer: Component<Props> = (props) => {
@@ -29,7 +28,6 @@ const LogRenderer: Component<Props> = (props) => {
   const [autoScroll, setAutoScroll] = createSignal(props.initialAutoScroll ?? true);
   const [scrollTop, setScrollTop] = createSignal(props.initialScrollTop ?? 0);
   const [clientHeight, setClientHeight] = createSignal(300);
-  // Trigger re-render once grammar is ready
   const [grammarReady, setGrammarReady] = createSignal(false);
 
   initHighlight().then(() => setGrammarReady(true)).catch(() => {});
@@ -119,40 +117,15 @@ const LogRenderer: Component<Props> = (props) => {
               const i = () => win().startIdx + localI();
               if (line === RUN_SEPARATOR) return <div class="log-separator" data-idx={i()} />;
 
-              const spans = parseAnsi(line);
-              // Only apply syntax highlighting when grammar is loaded and line has no ANSI color
-              const hasAnsiColor = spans.some(s => s.fg || s.bg);
+              const ansiSpans = parseAnsi(line);
+              const hasAnsiColor = ansiSpans.some(s => s.fg || s.bg);
               const hlSpans: HighlightSpan[] = (!hasAnsiColor && grammarReady())
                 ? highlightLine(line)
                 : [];
 
               return (
                 <div class="log-line" data-idx={i()}>
-                  <For each={spans}>
-                    {(span) => {
-                      const style: Record<string, string> = {};
-                      if (span.bold) style["font-weight"] = "bold";
-                      if (span.dim) style.opacity = "0.6";
-
-                      if (span.fg || span.bg) {
-                        // ANSI-colored span: use ANSI colors directly
-                        if (span.fg) style.color = span.fg;
-                        if (span.bg) style["background-color"] = span.bg;
-                        if (span.url) {
-                          return (
-                            <span style={style} class="log-url"
-                              onClick={(e) => { if (e.metaKey) { e.preventDefault(); void openUrl(span.url!); } }}>
-                              {span.text}
-                            </span>
-                          );
-                        }
-                        return <span style={style}>{span.text}</span>;
-                      }
-
-                      // Plain text span: split by highlight marks
-                      return <HighlightedText text={span.text} spans={hlSpans} style={style} url={span.url} />;
-                    }}
-                  </For>
+                  <RenderLine ansiSpans={ansiSpans} hlSpans={hlSpans} rawLine={line} />
                 </div>
               );
             }}
@@ -164,41 +137,92 @@ const LogRenderer: Component<Props> = (props) => {
   );
 };
 
-// Renders a plain-text span split by syntax-highlight marks
-function HighlightedText(props: {
+// ── RenderLine ────────────────────────────────────────────────────────────────
+// Renders a line by merging ANSI spans (which carry fg/bg/url) with syntax-
+// highlight spans (which carry CSS class, indexed into the raw line).
+// Strategy: walk the raw line character by character using both span lists.
+
+interface Chunk {
   text: string;
-  spans: HighlightSpan[];
-  style: Record<string, string>;
+  fg?: string;
+  bg?: string;
+  bold?: boolean;
+  dim?: boolean;
   url?: string;
-}) {
-  const relevant = props.spans.filter(s => s.end > 0 && s.start < props.text.length);
-  if (relevant.length === 0) {
-    if (props.url) {
-      return (
-        <span style={props.style} class="log-url"
-          onClick={(e) => { if (e.metaKey) { e.preventDefault(); void openUrl(props.url!); } }}>
-          {props.text}
-        </span>
-      );
+  cls?: string;
+}
+
+function buildChunks(rawLine: string, ansiSpans: AnsiSpan[], hlSpans: HighlightSpan[]): Chunk[] {
+  // Build per-character annotation arrays
+  const len = rawLine.length;
+  // ansi attributes per char: index into ansiSpans
+  const ansiIdx = new Int32Array(len).fill(-1);
+  let pos = 0;
+  for (let ai = 0; ai < ansiSpans.length; ai++) {
+    const span = ansiSpans[ai];
+    for (let c = 0; c < span.text.length && pos < len; c++, pos++) {
+      ansiIdx[pos] = ai;
     }
-    return <span style={props.style}>{props.text}</span>;
   }
 
-  const chunks: { text: string; cls?: string }[] = [];
-  let prev = 0;
-  for (const hl of relevant) {
-    if (hl.start > prev) chunks.push({ text: props.text.slice(prev, hl.start) });
-    chunks.push({ text: props.text.slice(hl.start, hl.end), cls: hl.cls });
-    prev = hl.end;
+  // hl class per char
+  const hlCls = new Array<string | undefined>(len).fill(undefined);
+  for (const hl of hlSpans) {
+    for (let c = hl.start; c < hl.end && c < len; c++) {
+      hlCls[c] = hl.cls;
+    }
   }
-  if (prev < props.text.length) chunks.push({ text: props.text.slice(prev) });
 
+  // Merge into chunks: emit a new chunk whenever either ansiIdx or hlCls changes
+  const chunks: Chunk[] = [];
+  let start = 0;
+  for (let c = 1; c <= len; c++) {
+    const same = c < len
+      && ansiIdx[c] === ansiIdx[c - 1]
+      && hlCls[c] === hlCls[c - 1];
+    if (!same) {
+      const ai = ansiIdx[start];
+      const span = ai >= 0 ? ansiSpans[ai] : undefined;
+      chunks.push({
+        text: rawLine.slice(start, c),
+        fg: span?.fg,
+        bg: span?.bg,
+        bold: span?.bold,
+        dim: span?.dim,
+        url: span?.url,
+        cls: hlCls[start],
+      });
+      start = c;
+    }
+  }
+  return chunks;
+}
+
+function RenderLine(props: { ansiSpans: AnsiSpan[]; hlSpans: HighlightSpan[]; rawLine: string }) {
+  const chunks = buildChunks(props.rawLine, props.ansiSpans, props.hlSpans);
   return (
-    <span style={props.style}>
-      <For each={chunks}>
-        {(chunk) => <span class={chunk.cls}>{chunk.text}</span>}
-      </For>
-    </span>
+    <For each={chunks}>
+      {(chunk) => {
+        const style: Record<string, string> = {};
+        if (chunk.fg) style.color = chunk.fg;
+        if (chunk.bg) style["background-color"] = chunk.bg;
+        if (chunk.bold) style["font-weight"] = "bold";
+        if (chunk.dim) style.opacity = "0.6";
+
+        if (chunk.url) {
+          return (
+            <span style={style} class={`log-url${chunk.cls ? ` ${chunk.cls}` : ""}`}
+              onClick={(e) => { if (e.metaKey) { e.preventDefault(); void openUrl(chunk.url!); } }}>
+              {chunk.text}
+            </span>
+          );
+        }
+        if (chunk.cls || Object.keys(style).length > 0) {
+          return <span style={style} class={chunk.cls}>{chunk.text}</span>;
+        }
+        return <span>{chunk.text}</span>;
+      }}
+    </For>
   );
 }
 
