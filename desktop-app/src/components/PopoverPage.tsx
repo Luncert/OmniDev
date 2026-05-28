@@ -27,6 +27,8 @@ const PopoverPage: Component = () => {
 
   async function syncHeightAndShow() {
     if (!rootRef || !bodyRef) return;
+    // Wait for SolidJS reactive DOM update to paint before measuring.
+    await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
     const headerH = rootRef.querySelector(".popover-header")?.clientHeight ?? 0;
     await invoke("resize_popover", { height: headerH + bodyRef.scrollHeight });
     await invoke("show_popover");
