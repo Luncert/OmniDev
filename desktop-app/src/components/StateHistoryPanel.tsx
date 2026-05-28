@@ -4,6 +4,7 @@ import { StateHistoryEntry } from "../store";
 interface Props {
   history: StateHistoryEntry[];
   onClose: () => void;
+  ref?: (el: HTMLDivElement) => void;
 }
 
 const StateHistoryPanel: Component<Props> = (props) => {
@@ -33,7 +34,7 @@ const StateHistoryPanel: Component<Props> = (props) => {
   }
 
   return (
-    <div class="history-panel">
+    <div class="history-panel" ref={props.ref}>
       <div class="history-panel-header">
         <span>State History</span>
         <button class="history-close" onClick={props.onClose}>✕</button>

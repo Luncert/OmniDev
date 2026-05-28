@@ -23,10 +23,22 @@ const PaneView: Component<Props> = (props) => {
   const [tick, setTick] = createSignal(0);
   const [notAtBottom, setNotAtBottom] = createSignal(!(props.initialAutoScroll ?? true));
   let logApi: LogRendererApi | undefined;
+  let historyPanelRef: HTMLDivElement | undefined;
 
   onMount(() => {
     const id = setInterval(() => setTick((t) => t + 1), 1000);
-    onCleanup(() => clearInterval(id));
+
+    const onMouseDown = (e: MouseEvent) => {
+      if (historyOpen() && historyPanelRef && !historyPanelRef.contains(e.target as Node)) {
+        setHistoryOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onMouseDown);
+
+    onCleanup(() => {
+      clearInterval(id);
+      document.removeEventListener("mousedown", onMouseDown);
+    });
   });
 
   const service = () => (props.serviceId ? (state.services[props.serviceId] ?? null) : null);
@@ -200,7 +212,7 @@ const PaneView: Component<Props> = (props) => {
 
       {/* State History Panel */}
       <Show when={historyOpen() && service()}>
-        <StateHistoryPanel history={service()!.history} onClose={() => setHistoryOpen(false)} />
+        <StateHistoryPanel ref={(el: HTMLDivElement) => { historyPanelRef = el; }} history={service()!.history} onClose={() => setHistoryOpen(false)} />
       </Show>
 
       {/* Toast */}

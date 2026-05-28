@@ -35,6 +35,7 @@ struct ServiceEntry {
     lines: Vec<String>,
     tab: Option<String>,
     stopping: bool,
+    restart_command: Option<String>,
 }
 
 pub struct ServiceManager {
@@ -93,6 +94,7 @@ impl ServiceManager {
                         lines: Vec::new(),
                         tab: None,
                         stopping: false,
+                        restart_command: None,
                     },
                 );
             }
@@ -107,12 +109,14 @@ impl ServiceManager {
             let services = Arc::clone(&self.services);
             let app = self.app.clone();
             let id_exit = id.clone();
+            let self_services = Arc::clone(&self.services);
+            let self_app = self.app.clone();
             std::thread::spawn(move || {
                 let exit_code = match child.wait() {
                     Ok(s) => s.code().unwrap_or(1),
                     Err(_) => 1,
                 };
-                let (new_state, cmd) = {
+                let (new_state, cmd, restart_cmd) = {
                     let mut svcs = services.lock().unwrap();
                     if let Some(svc) = svcs.get_mut(&id_exit) {
                         let new_state = if svc.stopping || exit_code == 0 {
@@ -123,11 +127,20 @@ impl ServiceManager {
                         svc.state = new_state.clone();
                         svc.pid = None;
                         svc.stopping = false;
-                        (new_state, svc.command.clone())
+                        let restart_cmd = svc.restart_command.take();
+                        (new_state, svc.command.clone(), restart_cmd)
                     } else {
-                        (ServiceState::Stopped, String::new())
+                        (ServiceState::Stopped, String::new(), None)
                     }
                 };
+
+                // If restart was requested, re-spawn immediately without emitting Stopped
+                if let Some(new_cmd) = restart_cmd {
+                    let mgr = ServiceManager { services: self_services, app: self_app };
+                    let _ = mgr.spawn_service(id_exit, new_cmd, None);
+                    return;
+                }
+
                 let payload = serde_json::json!({
                     "type": "state",
                     "serviceId": id_exit,
@@ -261,23 +274,36 @@ impl ServiceManager {
     }
 
     pub fn restart(&self, id: &str, new_command: Option<String>) -> Result<(), String> {
-        let command = {
-            let svcs = self.services.lock().unwrap();
-            new_command
-                .or_else(|| svcs.get(id).map(|s| s.command.clone()))
-                .ok_or_else(|| format!("service '{id}' not found"))?
-        };
         let pid = {
             let mut svcs = self.services.lock().unwrap();
-            if let Some(svc) = svcs.get_mut(id) {
-                svc.stopping = true;
-            }
-            svcs.get(id).and_then(|s| s.pid)
+            let svc = svcs
+                .get_mut(id)
+                .ok_or_else(|| format!("service '{id}' not found"))?;
+            let cmd = new_command
+                .unwrap_or_else(|| svc.command.clone());
+            svc.stopping = true;
+            svc.restart_command = Some(cmd);
+            svc.pid
         };
         if let Some(p) = pid {
             kill_process_group(p);
+        } else {
+            // Process not running — spawn directly
+            let cmd = {
+                let svcs = self.services.lock().unwrap();
+                let svc = svcs.get(id).ok_or_else(|| format!("service '{id}' not found"))?;
+                svc.restart_command.clone().unwrap_or_else(|| svc.command.clone())
+            };
+            {
+                let mut svcs = self.services.lock().unwrap();
+                if let Some(svc) = svcs.get_mut(id) {
+                    svc.restart_command = None;
+                    svc.stopping = false;
+                }
+            }
+            self.spawn_service(id.to_string(), cmd, None)?;
         }
-        self.spawn_service(id.to_string(), command, None)
+        Ok(())
     }
 
     pub fn list(&self) -> Vec<ServiceInfo> {
