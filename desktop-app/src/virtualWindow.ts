@@ -13,6 +13,16 @@
  *  - Never use `line-height: 1.x` (relative) — it makes actual px depend on
  *    font-size and will drift from ROW_HEIGHT whenever font-size changes.
  *  - If ROW_HEIGHT is changed, update `line-height` in App.css to match.
+ *
+ * BOTTOM PAD IS ALWAYS ZERO.
+ * Using a bottomPadHeight causes scrollHeight to jump whenever the virtual
+ * window moves, which triggers spurious scroll events and scroll-position
+ * feedback loops (user scrolls up → bottomPad grows → scrollHeight grows →
+ * browser fires another scroll event → atBottom check misfires → bounce).
+ *
+ * Instead, we always render from startIdx to lineCount (end of array), so
+ * the real DOM content acts as the bottom anchor. Only topPadHeight is used
+ * to push the rendered block to the correct vertical position.
  */
 export const ROW_HEIGHT = 18;
 export const OVERSCAN = 20;
@@ -33,11 +43,13 @@ export interface WindowResult {
 
 export function computeWindow({ scrollTop, clientHeight, lineCount }: WindowInput): WindowResult {
   const startIdx = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN);
-  const endIdx = Math.min(lineCount, Math.ceil((scrollTop + clientHeight) / ROW_HEIGHT) + OVERSCAN);
+  // Always render to the end — bottomPadHeight is always 0 to avoid
+  // scrollHeight jumps that cause spurious scroll events and bounce.
+  const endIdx = lineCount;
   return {
     startIdx,
     endIdx,
     topPadHeight: startIdx * ROW_HEIGHT,
-    bottomPadHeight: Math.max(0, (lineCount - endIdx) * ROW_HEIGHT),
+    bottomPadHeight: 0,
   };
 }

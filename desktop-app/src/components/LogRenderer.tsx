@@ -44,16 +44,14 @@ const LogRenderer: Component<Props> = (props) => {
     props.ref({ scrollToBottom });
   }
 
-  // When autoScroll is on, anchor the window to the bottom using lineCount
-  // directly — scrollTop from the DOM lags behind because layout hasn't
-  // completed yet when new lines arrive. This ensures the bottom lines are
-  // always rendered even before the browser fires a scroll event.
+  // When autoScroll is on, anchor the virtual window to the bottom using
+  // lineCount directly so the correct rows are rendered before the DOM
+  // fires a scroll event (which lags behind layout).
   const win = () => {
     const lineCount = props.lines.length;
     if (autoScroll()) {
       const ch = clientHeight();
-      const totalHeight = lineCount * ROW_HEIGHT;
-      const st = Math.max(0, totalHeight - ch);
+      const st = Math.max(0, lineCount * ROW_HEIGHT - ch);
       return computeWindow({ scrollTop: st, clientHeight: ch, lineCount });
     }
     return computeWindow({ scrollTop: scrollTop(), clientHeight: clientHeight(), lineCount });
