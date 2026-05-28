@@ -414,6 +414,14 @@ body,
   cursor: pointer;
 }
 
+/* ── syntax highlight classes (from log-lang grammar) ───────────────────── */
+.log-constant   { color: rgb(125, 179, 229); }
+.log-date       { color: rgb(210, 214, 107); }
+.log-string     { color: rgb(107, 214, 179); }
+.log-exception  { color: rgb(240, 100, 100); }
+.log-exceptiontype { color: rgb(240, 140, 100); }
+.log-path       { color: rgb(160, 155, 155); }
+
 /* CRITICAL: height must equal ROW_HEIGHT (18px) in virtualWindow.ts */
 .log-separator {
   height: 18px;
