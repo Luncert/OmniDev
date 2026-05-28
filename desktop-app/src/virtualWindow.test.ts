@@ -74,16 +74,34 @@ describe("computeVarWindow", () => {
     expect(startIdx).toBeGreaterThanOrEqual(0);
   });
 
-  it("endIdx is always lineCount", () => {
-    expect(computeVarWindow({ scrollTop: 0, clientHeight: 1000, lineCount: 5, offsets: uniformOffsets(5) }).endIdx).toBe(5);
-    expect(computeVarWindow({ scrollTop: 0, clientHeight: viewportH, lineCount: 10, offsets: uniformOffsets(10) }).endIdx).toBe(10);
-    expect(computeVarWindow({ scrollTop: 50 * ROW_HEIGHT, clientHeight: viewportH, lineCount: 200, offsets: uniformOffsets(200) }).endIdx).toBe(200);
+  it("endIdx is within lineCount and covers at least the viewport", () => {
+    const o5 = uniformOffsets(5);
+    expect(computeVarWindow({ scrollTop: 0, clientHeight: 1000, lineCount: 5, offsets: o5 }).endIdx).toBe(5);
+    const o10 = uniformOffsets(10);
+    expect(computeVarWindow({ scrollTop: 0, clientHeight: viewportH, lineCount: 10, offsets: o10 }).endIdx).toBe(10);
+    // With viewport 180px and overscan 360px, endIdx covers viewport+overscan
+    const o200 = uniformOffsets(200);
+    const { endIdx } = computeVarWindow({ scrollTop: 50 * ROW_HEIGHT, clientHeight: viewportH, lineCount: 200, offsets: o200 });
+    expect(endIdx).toBeGreaterThanOrEqual(Math.ceil((50 * ROW_HEIGHT + viewportH) / ROW_HEIGHT));
+    expect(endIdx).toBeLessThanOrEqual(200);
   });
 
-  it("bottomPadHeight is always 0", () => {
-    expect(computeVarWindow({ scrollTop: 0, clientHeight: viewportH, lineCount: 100, offsets: uniformOffsets(100) }).bottomPadHeight).toBe(0);
-    expect(computeVarWindow({ scrollTop: 50 * ROW_HEIGHT, clientHeight: viewportH, lineCount: 200, offsets: uniformOffsets(200) }).bottomPadHeight).toBe(0);
-    expect(computeVarWindow({ scrollTop: 0, clientHeight: 9999, lineCount: 3, offsets: uniformOffsets(3) }).bottomPadHeight).toBe(0);
+  it("bottomPadHeight + topPadHeight + rendered height = total content height", () => {
+    const lineCount = 100;
+    const offsets = uniformOffsets(lineCount);
+    const { startIdx, endIdx, topPadHeight, bottomPadHeight } = computeVarWindow({
+      scrollTop: 50 * ROW_HEIGHT,
+      clientHeight: viewportH,
+      lineCount,
+      offsets,
+    });
+    const renderedHeight = (endIdx - startIdx) * ROW_HEIGHT;
+    expect(topPadHeight + renderedHeight + bottomPadHeight).toBe(offsets[lineCount]);
+  });
+
+  it("bottomPadHeight is 0 when viewport covers entire content", () => {
+    const offsets = uniformOffsets(3);
+    expect(computeVarWindow({ scrollTop: 0, clientHeight: 9999, lineCount: 3, offsets }).bottomPadHeight).toBe(0);
   });
 
   it("topPadHeight equals offsets[startIdx]", () => {

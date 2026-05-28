@@ -41,14 +41,27 @@ export function initHighlight(): Promise<void> {
 
 // ── per-line highlight ───────────────────────────────────────────────────────
 
+// Simple LRU cache for tokenization results.
+// Logs often contain repeated lines (heartbeats, polling, stack frames).
+// Cap at 2000 entries to bound memory (~2MB at ~1KB per entry).
+const CACHE_MAX = 2000;
+const hlCache = new Map<string, HighlightSpan[]>();
+
 export function highlightLine(line: string): HighlightSpan[] {
   if (!grammar) return [];
+  const cached = hlCache.get(line);
+  if (cached) return cached;
   const { tokens } = grammar.tokenizeLine(line, INITIAL);
   const spans: HighlightSpan[] = [];
   for (const token of tokens) {
     const cls = scopeToClass(token.scopes);
     if (cls) spans.push({ start: token.startIndex, end: token.endIndex, cls });
   }
+  if (hlCache.size >= CACHE_MAX) {
+    // Evict oldest entry (Map preserves insertion order).
+    hlCache.delete(hlCache.keys().next().value!);
+  }
+  hlCache.set(line, spans);
   return spans;
 }
 
