@@ -41,7 +41,7 @@ export interface WindowResult {
   bottomPadHeight: number;
 }
 
-export function computeWindow({ scrollTop, clientHeight, lineCount }: WindowInput): WindowResult {
+export function computeWindow({ scrollTop, clientHeight: _clientHeight, lineCount }: WindowInput): WindowResult {
   const startIdx = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN);
   // Always render to the end — bottomPadHeight is always 0 to avoid
   // scrollHeight jumps that cause spurious scroll events and bounce.
