@@ -209,7 +209,8 @@ fn toggle_popover(app: &AppHandle, x: f64, y: f64) {
             let _ = popover.hide();
         } else {
             let _ = popover.set_position(LogicalPosition::new(x, y));
-            // Don't show yet — front-end will call show_popover after syncHeight
+            let _ = popover.show();
+            let _ = popover.set_focus();
             let _ = popover.emit("omnidev://popover-will-show", ());
         }
     } else {
@@ -225,7 +226,8 @@ fn toggle_popover(app: &AppHandle, x: f64, y: f64) {
             .build();
         if let Ok(w) = win {
             let _ = w.set_position(LogicalPosition::new(x, y));
-            // Don't show yet — front-end will call show_popover after syncHeight
+            let _ = w.show();
+            let _ = w.set_focus();
             let _ = w.emit("omnidev://popover-will-show", ());
         }
     }
