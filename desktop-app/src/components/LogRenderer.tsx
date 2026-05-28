@@ -3,7 +3,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { RUN_SEPARATOR } from "../store";
 import { parseAnsi, AnsiSpan } from "../ansi";
 import { computeWindow } from "../virtualWindow";
-import { initHighlight, highlightLine, HighlightSpan } from "../highlight";
+import { initHighlight, highlightLine, grammarReady, HighlightSpan } from "../highlight";
 
 interface Props {
   lines: string[];
@@ -28,9 +28,9 @@ const LogRenderer: Component<Props> = (props) => {
   const [autoScroll, setAutoScroll] = createSignal(props.initialAutoScroll ?? true);
   const [scrollTop, setScrollTop] = createSignal(props.initialScrollTop ?? 0);
   const [clientHeight, setClientHeight] = createSignal(300);
-  const [grammarReady, setGrammarReady] = createSignal(false);
-
-  initHighlight().then(() => setGrammarReady(true)).catch(() => {});
+  // Trigger a re-render once the grammar finishes loading (first mount only)
+  const [ready, setReady] = createSignal(grammarReady);
+  initHighlight().then(() => setReady(true)).catch(() => {});
 
   let programmingScroll = false;
 
@@ -119,7 +119,7 @@ const LogRenderer: Component<Props> = (props) => {
 
               const ansiSpans = parseAnsi(line);
               const hasAnsiColor = ansiSpans.some(s => s.fg || s.bg);
-              const hlSpans: HighlightSpan[] = (!hasAnsiColor && grammarReady())
+              const hlSpans: HighlightSpan[] = (!hasAnsiColor && ready())
                 ? highlightLine(line)
                 : [];
 

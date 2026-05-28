@@ -22,6 +22,8 @@ const ANSI_BG: Record<number, string> = {
 };
 
 const ESC_RE = /\x1b\[([0-9;]*)m/g;
+// Strip all other escape sequences and bare control characters before parsing
+const STRIP_RE = /(\x1b[@-Z\\-_][\x20-\x7e]*|\x1b\[[0-9;]*[A-HJKSTfimnsu]|\x1b\][^\x07\x1b]*[\x07\x1b\\]|[\x00-\x08\x0b-\x0c\x0e-\x1f\x7f]|\r)/g;
 const URL_RE = /https?:\/\/[^\s\x1b]*/g;
 
 function splitUrls(text: string, base: Omit<AnsiSpan, 'text' | 'url'>): AnsiSpan[] {
@@ -37,6 +39,7 @@ function splitUrls(text: string, base: Omit<AnsiSpan, 'text' | 'url'>): AnsiSpan
 }
 
 export function parseAnsi(line: string): AnsiSpan[] {
+  line = line.replace(STRIP_RE, "");
   const spans: AnsiSpan[] = [];
   let fg: string | undefined;
   let bg: string | undefined;

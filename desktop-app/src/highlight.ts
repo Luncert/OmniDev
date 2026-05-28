@@ -12,11 +12,11 @@ export interface HighlightSpan {
 
 let grammar: IGrammar | null = null;
 let initPromise: Promise<void> | null = null;
+export let grammarReady = false;
 
 export function initHighlight(): Promise<void> {
   if (initPromise) return initPromise;
   initPromise = (async () => {
-    // vscode-oniguruma ships the wasm file; Vite serves it as a static asset via ?url
     const wasmModule = await import("vscode-oniguruma/release/onig.wasm?url");
     const wasmBinUrl: string = wasmModule.default;
     const wasmResponse = await fetch(wasmBinUrl);
@@ -34,6 +34,7 @@ export function initHighlight(): Promise<void> {
     });
 
     grammar = await registry.loadGrammar("text.log");
+    grammarReady = true;
   })();
   return initPromise;
 }
