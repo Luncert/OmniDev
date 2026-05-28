@@ -1,7 +1,7 @@
 import { Component, createSignal, createEffect, onMount, onCleanup, For, untrack } from "solid-js";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { RUN_SEPARATOR } from "../store";
-import { computeWindow, ROW_HEIGHT } from "../virtualWindow";
+import { computeVarWindow, ROW_HEIGHT } from "../virtualWindow";
 import { initHighlight, highlightLine, grammarReady, HighlightSpan } from "../highlight";
 import { detectErrorLines } from "../errorDetector";
 
@@ -31,6 +31,30 @@ const LogRenderer: Component<Props> = (props) => {
   const [ready, setReady] = createSignal(grammarReady);
   initHighlight().then(() => setReady(true)).catch(() => {});
 
+  // Measurement version — bumped when ResizeObserver updates rowHeights/rowOffsets.
+  // Reading this in win() makes it re-run after each measurement batch.
+  const [measureVersion, setMeasureVersion] = createSignal(0);
+
+  // Mutable (not reactive) height/offset arrays.
+  // rowHeights[i] = actual pixel height of lines[i] (default ROW_HEIGHT until measured).
+  // rowOffsets[i] = cumulative sum of heights[0..i-1]; length = lineCount + 1.
+  let rowHeights: number[] = [];
+  let rowOffsets: number[] = [0];
+
+  function resetHeights(lineCount: number) {
+    rowHeights = new Array(lineCount).fill(ROW_HEIGHT);
+    rowOffsets = new Array(lineCount + 1);
+    rowOffsets[0] = 0;
+    for (let i = 0; i < lineCount; i++) rowOffsets[i + 1] = rowOffsets[i] + ROW_HEIGHT;
+  }
+
+  function growHeights(oldCount: number, newCount: number) {
+    for (let i = oldCount; i < newCount; i++) {
+      rowHeights.push(ROW_HEIGHT);
+      rowOffsets.push(rowOffsets[i] + ROW_HEIGHT);
+    }
+  }
+
   let programmingScroll = false;
 
   function scrollToBottom() {
@@ -45,16 +69,26 @@ const LogRenderer: Component<Props> = (props) => {
   }
 
   // When autoScroll is on, anchor the virtual window to the bottom using
-  // lineCount directly so the correct rows are rendered before the DOM
+  // measured rowOffsets so that the correct rows are rendered before the DOM
   // fires a scroll event (which lags behind layout).
   const win = () => {
+    measureVersion(); // re-run when ResizeObserver reports new heights
     const lineCount = props.lines.length;
-    if (autoScroll()) {
-      const ch = clientHeight();
-      const st = Math.max(0, lineCount * ROW_HEIGHT - ch);
-      return computeWindow({ scrollTop: st, clientHeight: ch, lineCount });
+    // Keep rowHeights/rowOffsets in sync with lines array size.
+    if (rowHeights.length > lineCount) {
+      resetHeights(lineCount);
+    } else if (rowHeights.length < lineCount) {
+      growHeights(rowHeights.length, lineCount);
     }
-    return computeWindow({ scrollTop: scrollTop(), clientHeight: clientHeight(), lineCount });
+    const ch = clientHeight();
+    if (autoScroll()) {
+      // Use measured total height instead of lineCount * ROW_HEIGHT — this is
+      // the key fix: long wrapped lines make scrollHeight >> lineCount * ROW_HEIGHT,
+      // so without this correction topPadHeight jumps backward near the bottom.
+      const st = Math.max(0, rowOffsets[lineCount] - ch);
+      return computeVarWindow({ scrollTop: st, clientHeight: ch, lineCount, offsets: rowOffsets });
+    }
+    return computeVarWindow({ scrollTop: scrollTop(), clientHeight: ch, lineCount, offsets: rowOffsets });
   };
 
   createEffect(() => {
@@ -64,13 +98,40 @@ const LogRenderer: Component<Props> = (props) => {
     }
   });
 
+  // Single ResizeObserver for all visible row elements.
+  let rowRO: ResizeObserver | undefined;
+
   onMount(() => {
     if (!wrapRef) return;
-    const ro = new ResizeObserver(() => {
+
+    // Container height observer (unchanged).
+    const containerRO = new ResizeObserver(() => {
       const h = wrapRef!.clientHeight;
       if (h !== clientHeight()) setClientHeight(h);
     });
-    ro.observe(wrapRef);
+    containerRO.observe(wrapRef);
+
+    // Row height observer — shared across all visible rows.
+    rowRO = new ResizeObserver((entries) => {
+      let minChangedIdx = Infinity;
+      for (const entry of entries) {
+        const el = entry.target as HTMLElement;
+        const idx = parseInt(el.dataset.idx ?? "-1", 10);
+        if (idx < 0 || idx >= rowHeights.length) continue;
+        const newH = entry.borderBoxSize?.[0]?.blockSize ?? (el as HTMLElement).offsetHeight;
+        if (newH !== rowHeights[idx]) {
+          rowHeights[idx] = newH;
+          if (idx < minChangedIdx) minChangedIdx = idx;
+        }
+      }
+      if (minChangedIdx < Infinity) {
+        // Rebuild offsets from the first changed index forward (O(N) but N ≤ 10k).
+        for (let i = minChangedIdx; i < rowHeights.length; i++) {
+          rowOffsets[i + 1] = rowOffsets[i] + rowHeights[i];
+        }
+        setMeasureVersion(v => v + 1);
+      }
+    });
 
     if (!(props.initialAutoScroll ?? true) && (props.initialScrollTop ?? 0) > 0) {
       requestAnimationFrame(() => {
@@ -83,7 +144,10 @@ const LogRenderer: Component<Props> = (props) => {
       });
     }
 
-    onCleanup(() => ro.disconnect());
+    onCleanup(() => {
+      containerRO.disconnect();
+      rowRO?.disconnect();
+    });
   });
 
   function onScroll() {
@@ -126,13 +190,20 @@ const LogRenderer: Component<Props> = (props) => {
           <For each={visibleLines()}>
             {(line, localI) => {
               const i = () => win().startIdx + localI();
-              if (line === RUN_SEPARATOR) return <div class="log-separator" data-idx={i()} />;
+              let rowEl: HTMLDivElement | undefined;
+
+              onMount(() => { if (rowEl && rowRO) rowRO.observe(rowEl); });
+              onCleanup(() => { if (rowEl && rowRO) rowRO.unobserve(rowEl); });
+
+              if (line === RUN_SEPARATOR) {
+                return <div ref={rowEl} class="log-separator" data-idx={i()} />;
+              }
 
               const isError = errorLines().has(i());
               const hlSpans: HighlightSpan[] = ready() ? highlightLine(line) : [];
 
               return (
-                <div class={`log-line${isError ? " log-line--error" : ""}`} data-idx={i()}>
+                <div ref={rowEl} class={`log-line${isError ? " log-line--error" : ""}`} data-idx={i()}>
                   <RenderLine line={line} hlSpans={hlSpans} />
                 </div>
               );

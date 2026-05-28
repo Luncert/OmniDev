@@ -290,7 +290,6 @@ body,
   position: relative;
   overflow: hidden;
   border: 1px solid transparent;
-  min-width: 0;
 }
 
 .pane:hover .log-renderer-wrap {
@@ -300,7 +299,6 @@ body,
 .log-renderer {
   height: 100%;
   overflow-y: auto;
-  overflow-x: auto;
   /* CRITICAL: padding-top/bottom must be 0 so row positions are simply
      idx * ROW_HEIGHT. Horizontal padding is fine. */
   padding: 0 10px;
@@ -319,8 +317,8 @@ body,
    any extra height breaks the ROW_HEIGHT=18 invariant and causes virtual
    window drift (wrong scroll position, jump-to-bottom overshoots). */
 .log-line {
-  white-space: pre;
-  min-width: max-content;
+  white-space: pre-wrap;
+  word-break: break-all;
 }
 
 .log-line--error {

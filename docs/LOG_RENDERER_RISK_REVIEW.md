@@ -104,6 +104,86 @@ Solid.js 的 `<For>` 组件会按 key 复用 DOM 节点；`.map()` 每次都重�
 
 ---
 
+---
+
+## Bug 7 — `pre-wrap` 长行折叠破坏 `ROW_HEIGHT` 不变量，导致 `topPadHeight` 近底部时向后跳（高）
+
+**位置：** `App.css` `.log-line` + `virtualWindow.ts` `computeWindow`
+
+### 背景：行高固定约定
+
+`computeWindow` 的全部数学建立在"每条日志行在 DOM 中恰好占 `ROW_HEIGHT = 18px`"这一不变量上：
+
+```
+topPadHeight = startIdx × ROW_HEIGHT
+scrollHeight ≈ lineCount × ROW_HEIGHT
+```
+
+**行高固定的含义**：一条逻辑日志行（`lines[i]`）被渲染为一个 `.log-line` 元素，无论该元素在视觉上折成几个 CSS 行，其高度都必须恒为 `ROW_HEIGHT (18px)`。折行后每个视觉行高度一致，但整个 `.log-line` 元素的总高度是 `N × ROW_HEIGHT`（N 为折行数）。
+
+### 当前 CSS 的实际行为
+
+```css
+.log-line {
+  white-space: pre-wrap;   /* 空白保留；超宽内容自动折行 */
+  word-break: break-all;   /* 任意字符处换行 */
+}
+```
+
+当一条日志行的内容宽度超过容器时，浏览器会将其折成多个视觉行。折行后该 `.log-line` 元素的实际高度变为 `N × 18px`（N ≥ 2）。这使得：
+
+```
+实际 scrollHeight >> lineCount × ROW_HEIGHT
+```
+
+### 症状
+
+在 `autoScroll` 模式下，`computeWindow` 用以下公式估算 `scrollTop`：
+
+```ts
+const st = Math.max(0, lineCount * ROW_HEIGHT - clientHeight);
+```
+
+这个值远小于真实的 `scrollHeight - clientHeight`，导致 `startIdx` 被低估——`topPadHeight` 计算出的值比实际需要的小数千像素。用户观察到的现象：**从顶部向下滚动，快到底部时 `topPadHeight` 会从 4000+ 突然跳回 3000+**，内容位置发生明显跳变。
+
+### 为何不能切换为横向滚动
+
+LogRenderer 的核心要求是**对长行进行自动折行**，不允许横向滚动。`white-space: pre-wrap; word-break: break-all` 是必须保留的。
+
+### 根本修复方向：变高度虚拟滚动
+
+彻底解决此问题需要将 `computeWindow` 从固定行高模型改为变高度模型：
+
+1. **测量每行实际高度**：用 `ResizeObserver` 或在渲染后读取 `offsetHeight`，为每条 `lines[i]` 记录其真实像素高度（考虑折行）。
+2. **维护累积偏移表**：`offsets[i] = Σ heights[0..i-1]`，在行内容或容器宽度变化时增量更新。
+3. **二分查找可见窗口**：用 `scrollTop` 在 `offsets` 中二分定位 `startIdx`，用 `scrollTop + clientHeight` 定位 `endIdx`。
+4. **`topPadHeight = offsets[startIdx]`**（不再是 `startIdx × ROW_HEIGHT`）。
+
+这是一次较大的重构，实现成本高，暂不展开。
+
+### 修复方案（已实施，2026-05-28）
+
+在 `LogRenderer.tsx` 中引入两个可变数组：
+
+- `rowHeights[i]`：lines[i] 的实测像素高度，默认 `ROW_HEIGHT`，由行级 `ResizeObserver` 更新。
+- `rowOffsets[i]`：累积偏移表，`rowOffsets[lineCount]` 即估算总滚动高度。
+
+`win()` 中 autoScroll 模式的锚定公式由：
+
+```ts
+const st = Math.max(0, lineCount * ROW_HEIGHT - ch);
+```
+
+改为：
+
+```ts
+const st = Math.max(0, rowOffsets[lineCount] - ch);
+```
+
+`computeWindow` 被替换为 `computeVarWindow`，用 `binarySearchOffset(offsets, scrollTop - OVERSCAN_PX)` 二分定位 `startIdx`，`topPadHeight = offsets[startIdx]`。`ResizeObserver` 在每批测量结束后增量重建 `rowOffsets`，并通过 `measureVersion` 信号触发 `win()` 重新计算。
+
+---
+
 ## 风险汇总
 
 | # | 位置 | 严重性 | 类型 | 一句话描述 |
@@ -114,3 +194,4 @@ Solid.js 的 `<For>` 组件会按 key 复用 DOM 节点；`.map()` 每次都重�
 | 4 | `LogRenderer.tsx:36-38` | 中 | 性能 | 高频日志下每行都触发 DOM 重排 |
 | 5 | `ansi.ts:52` | 低 | 细节 | 空行生成多余 span，无实际视觉影响 |
 | 6 | `LogRenderer.tsx:67` | 低 | 性能 | `.map()` 阻止 Solid 的 DOM 节点复用 |
+| 7 | `virtualWindow.ts` + `App.css` | ✅ 已修复 | 已知限制→已解决 | pre-wrap 折行使实际 scrollHeight 远大于 lineCount×ROW_HEIGHT，近底部时 topPadHeight 向后跳 |

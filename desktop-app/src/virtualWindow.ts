@@ -1,37 +1,35 @@
 /**
- * Virtual window for log rendering.
+ * Variable-height virtual window for log rendering.
  *
- * INVARIANT — every rendered row must be exactly ROW_HEIGHT pixels tall.
- * The entire virtual scrolling model (pad heights, window math) depends on
- * this being true. Violating it causes scroll position drift, jump-to-bottom
- * overshooting, and visible content gaps.
+ * INVARIANT — every logical line (lines[i]) maps to one .log-line element. That
+ * element may wrap into multiple visual rows (N × ROW_HEIGHT px each) when the
+ * text is wider than the container. The total height of lines[i] is therefore
+ * a multiple of ROW_HEIGHT but may be > ROW_HEIGHT.
  *
- * To preserve the invariant:
- *  - CSS: `.log-renderer` must have `line-height: 18px` and `padding-top: 0;
- *    padding-bottom: 0`. No vertical padding/margin/border on `.log-line`.
- *  - `.log-separator` height must equal ROW_HEIGHT (see SEPARATOR_HEIGHT).
- *  - Never use `line-height: 1.x` (relative) — it makes actual px depend on
- *    font-size and will drift from ROW_HEIGHT whenever font-size changes.
- *  - If ROW_HEIGHT is changed, update `line-height` in App.css to match.
+ * rowHeights[i]  = actual measured pixel height of lines[i]; defaults to
+ *                  ROW_HEIGHT until ResizeObserver reports the real value.
+ * rowOffsets[i]  = cumulative sum of rowHeights[0..i-1]; offsets[0] = 0.
+ *                  offsets[lineCount] = estimated total scrollable height.
  *
- * BOTTOM PAD IS ALWAYS ZERO.
- * Using a bottomPadHeight causes scrollHeight to jump whenever the virtual
- * window moves, which triggers spurious scroll events and scroll-position
- * feedback loops (user scrolls up → bottomPad grows → scrollHeight grows →
- * browser fires another scroll event → atBottom check misfires → bounce).
+ * topPadHeight = offsets[startIdx]  (not startIdx × ROW_HEIGHT)
+ * bottomPadHeight is always 0 — we render from startIdx to lineCount so the
+ * real DOM content acts as the bottom anchor (avoids scrollHeight jumps that
+ * cause spurious scroll events and bounce).
  *
- * Instead, we always render from startIdx to lineCount (end of array), so
- * the real DOM content acts as the bottom anchor. Only topPadHeight is used
- * to push the rendered block to the correct vertical position.
+ * CSS must keep `line-height: 18px` on .log-renderer so each visual line row
+ * is exactly ROW_HEIGHT. White-space: pre-wrap wrapping is required — horizontal
+ * scrolling is not permitted.
  */
 export const ROW_HEIGHT = 18;
 export const OVERSCAN = 20;
+export const OVERSCAN_PX = OVERSCAN * ROW_HEIGHT; // = 360
 export const SEPARATOR_HEIGHT = ROW_HEIGHT; // must equal ROW_HEIGHT
 
-export interface WindowInput {
+export interface VarWindowInput {
   scrollTop: number;
   clientHeight: number;
   lineCount: number;
+  offsets: number[]; // length lineCount+1; offsets[lineCount] = total height estimate
 }
 
 export interface WindowResult {
@@ -41,15 +39,27 @@ export interface WindowResult {
   bottomPadHeight: number;
 }
 
-export function computeWindow({ scrollTop, clientHeight: _clientHeight, lineCount }: WindowInput): WindowResult {
-  const startIdx = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN);
-  // Always render to the end — bottomPadHeight is always 0 to avoid
-  // scrollHeight jumps that cause spurious scroll events and bounce.
-  const endIdx = lineCount;
+/**
+ * Binary search: returns the largest index i where offsets[i] <= targetPx.
+ * offsets must be monotonically non-decreasing (guaranteed by construction).
+ */
+export function binarySearchOffset(offsets: number[], targetPx: number): number {
+  let lo = 0;
+  let hi = offsets.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (offsets[mid] <= targetPx) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo;
+}
+
+export function computeVarWindow({ scrollTop, lineCount, offsets }: VarWindowInput): WindowResult {
+  const startIdx = Math.max(0, binarySearchOffset(offsets, Math.max(0, scrollTop - OVERSCAN_PX)));
   return {
     startIdx,
-    endIdx,
-    topPadHeight: startIdx * ROW_HEIGHT,
+    endIdx: lineCount,
+    topPadHeight: offsets[startIdx],
     bottomPadHeight: 0,
   };
 }
