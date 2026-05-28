@@ -2,14 +2,89 @@ mod api;
 mod service_manager;
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{
-    AppHandle, LogicalPosition, Manager, WebviewUrl, WebviewWindowBuilder,
+    AppHandle, LogicalPosition, LogicalSize, Manager, WebviewUrl, WebviewWindowBuilder,
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
 };
 
 const POPOVER_W: f64 = 320.0;
 const POPOVER_H: f64 = 480.0;
+
+// ── Window state persistence ──────────────────────────────────────────────────
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct WindowState {
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+    fullscreen: bool,
+}
+
+fn window_state_path(app: &AppHandle) -> Option<std::path::PathBuf> {
+    app.path().app_data_dir().ok().map(|d| d.join("window-state.json"))
+}
+
+fn save_window_state(app: &AppHandle) {
+    let Some(win) = app.get_webview_window("main") else { return };
+    let Some(path) = window_state_path(app) else { return };
+
+    let fullscreen = win.is_fullscreen().unwrap_or(false);
+    // Don't save size/position when fullscreen — we want the restored size.
+    // We still record the fullscreen flag so we can re-enter it on next launch.
+    let (x, y, width, height) = if fullscreen {
+        // Read whatever was saved previously so we don't overwrite the last
+        // windowed geometry.
+        if let Ok(prev) = load_window_state_raw(&path) {
+            (prev.x, prev.y, prev.width, prev.height)
+        } else {
+            (0.0, 0.0, 1200.0, 800.0)
+        }
+    } else {
+        let pos = win.outer_position().ok().map(|p| (p.x as f64, p.y as f64)).unwrap_or((0.0, 0.0));
+        let size = win.inner_size().ok().map(|s| (s.width as f64, s.height as f64)).unwrap_or((1200.0, 800.0));
+        let scale = win.scale_factor().unwrap_or(1.0);
+        (pos.0 / scale, pos.1 / scale, size.0 / scale, size.1 / scale)
+    };
+
+    let state = WindowState { x, y, width, height, fullscreen };
+    if let Ok(json) = serde_json::to_string(&state) {
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let _ = std::fs::write(path, json);
+    }
+}
+
+fn load_window_state_raw(path: &std::path::Path) -> Result<WindowState, ()> {
+    let data = std::fs::read_to_string(path).map_err(|_| ())?;
+    serde_json::from_str(&data).map_err(|_| ())
+}
+
+fn restore_window_state(app: &AppHandle) {
+    let Some(win) = app.get_webview_window("main") else { return };
+    let Some(path) = window_state_path(app) else { return };
+    let Ok(state) = load_window_state_raw(&path) else { return };
+
+    let _ = win.set_size(LogicalSize::new(state.width, state.height));
+    let _ = win.set_position(LogicalPosition::new(state.x, state.y));
+    if state.fullscreen {
+        let _ = win.set_fullscreen(true);
+    }
+}
+
+// ── App entry point ───────────────────────────────────────────────────────────
+
+static WINDOW_RESTORED: AtomicBool = AtomicBool::new(false);
+
+fn restore_once(app: &AppHandle) {
+    if WINDOW_RESTORED.swap(true, Ordering::SeqCst) {
+        return; // already restored this session
+    }
+    restore_window_state(app);
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -103,6 +178,7 @@ pub fn run() {
                 }
                 "main" => {
                     if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                        save_window_state(window.app_handle());
                         api.prevent_close();
                         let _ = window.hide();
                         #[cfg(target_os = "macos")]
@@ -117,6 +193,7 @@ pub fn run() {
         .expect("error while building tauri application")
         .run(|app, event| {
             if let tauri::RunEvent::ExitRequested { .. } = event {
+                save_window_state(app);
                 let mgr = app.state::<Arc<service_manager::ServiceManager>>();
                 mgr.stop_all();
             }
@@ -159,6 +236,7 @@ fn open_main_window(app: AppHandle) {
     if let Some(win) = app.get_webview_window("main") {
         #[cfg(target_os = "macos")]
         app.set_activation_policy(tauri::ActivationPolicy::Regular).ok();
+        restore_once(&app);
         let _ = win.show();
         let _ = win.set_focus();
     }
@@ -171,6 +249,7 @@ fn activate_tab(app: AppHandle, tab_id: String) {
     if let Some(win) = app.get_webview_window("main") {
         #[cfg(target_os = "macos")]
         app.set_activation_policy(tauri::ActivationPolicy::Regular).ok();
+        restore_once(&app);
         let _ = win.show();
         let _ = win.set_focus();
     }
