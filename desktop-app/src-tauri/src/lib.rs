@@ -190,7 +190,7 @@ pub fn run() {
                 _ => {}
             }
         })
-        .invoke_handler(tauri::generate_handler![open_main_window, activate_tab, request_snapshot, set_zoom, resize_popover])
+        .invoke_handler(tauri::generate_handler![open_main_window, activate_tab, request_snapshot, set_zoom, resize_popover, show_popover])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|app, event| {
@@ -209,8 +209,7 @@ fn toggle_popover(app: &AppHandle, x: f64, y: f64) {
             let _ = popover.hide();
         } else {
             let _ = popover.set_position(LogicalPosition::new(x, y));
-            let _ = popover.show();
-            let _ = popover.set_focus();
+            // Don't show yet — front-end will call show_popover after syncHeight
             let _ = popover.emit("omnidev://popover-will-show", ());
         }
     } else {
@@ -226,8 +225,7 @@ fn toggle_popover(app: &AppHandle, x: f64, y: f64) {
             .build();
         if let Ok(w) = win {
             let _ = w.set_position(LogicalPosition::new(x, y));
-            let _ = w.show();
-            let _ = w.set_focus();
+            // Don't show yet — front-end will call show_popover after syncHeight
             let _ = w.emit("omnidev://popover-will-show", ());
         }
     }
@@ -270,6 +268,14 @@ fn resize_popover(app: AppHandle, height: f64) {
     let h = height.clamp(60.0, MAX_H);
     if let Some(win) = app.get_webview_window("popover") {
         let _ = win.set_size(LogicalSize::new(POPOVER_W, h));
+    }
+}
+
+#[tauri::command]
+fn show_popover(app: AppHandle) {
+    if let Some(win) = app.get_webview_window("popover") {
+        let _ = win.show();
+        let _ = win.set_focus();
     }
 }
 

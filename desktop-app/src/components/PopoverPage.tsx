@@ -21,16 +21,26 @@ const PopoverPage: Component = () => {
 
   function syncHeight() {
     if (!rootRef || !bodyRef) return;
-    // header height + natural body content height (scrollHeight ignores overflow:auto clipping)
     const headerH = rootRef.querySelector(".popover-header")?.clientHeight ?? 0;
     invoke("resize_popover", { height: headerH + bodyRef.scrollHeight }).catch(() => {});
+  }
+
+  async function syncHeightAndShow() {
+    if (!rootRef || !bodyRef) return;
+    const headerH = rootRef.querySelector(".popover-header")?.clientHeight ?? 0;
+    await invoke("resize_popover", { height: headerH + bodyRef.scrollHeight });
+    await invoke("show_popover");
   }
 
   onMount(async () => {
     await startEventListener();
     listen<string>("omnidev://activate-tab", (e) => setActiveTab(e.payload));
-    listen("omnidev://popover-will-show", () => applySnapshot());
+    listen("omnidev://popover-will-show", async () => {
+      await applySnapshot();
+      await syncHeightAndShow();
+    });
     await applySnapshot();
+    await syncHeightAndShow();
     const id = setInterval(() => setTick((t) => t + 1), 1000);
 
     const ro = new ResizeObserver(syncHeight);
