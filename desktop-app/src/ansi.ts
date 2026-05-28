@@ -22,8 +22,10 @@ const ANSI_BG: Record<number, string> = {
 };
 
 const ESC_RE = /\x1b\[([0-9;]*)m/g;
-// Strip all other escape sequences and bare control characters before parsing
-const STRIP_RE = /(\x1b[@-Z\\-_][\x20-\x7e]*|\x1b\[[0-9;]*[A-HJKSTfimnsu]|\x1b\][^\x07\x1b]*[\x07\x1b\\]|[\x00-\x08\x0b-\x0c\x0e-\x1f\x7f]|\r)/g;
+// Strip non-color escape sequences and bare control chars.
+// \x1b (ESC=0x1b) is excluded from the bare-control range so color codes survive.
+// CSI final-byte list excludes 'm' so \x1b[Nm color codes are left for ESC_RE.
+const STRIP_RE = /(\x1b\[[0-9;]*[A-HJKSTfinsu]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[^\x1b\[]|[\x00-\x08\x0b-\x0c\x0e-\x1a\x1c-\x1f\x7f]|\r)/g;
 const URL_RE = /https?:\/\/[^\s\x1b]*/g;
 
 function splitUrls(text: string, base: Omit<AnsiSpan, 'text' | 'url'>): AnsiSpan[] {
