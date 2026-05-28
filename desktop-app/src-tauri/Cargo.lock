@@ -759,6 +759,7 @@ dependencies = [
  "tauri-plugin-opener",
  "tokio",
  "tokio-stream",
+ "tower-http",
 ]
 
 [[package]]

@@ -3,7 +3,7 @@ import { state, setActiveTab, setTabPage, removePane, removeTab } from "./store"
 import { startEventListener } from "./events";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { calcMaxCols, calcMaxRows, calcPerPage, calcCols, calcRows } from "./layout";
+import { calcMaxCols, calcMaxRows, calcPerPage, calcCols, calcRows, pagesDistribution } from "./layout";
 import PaneView from "./components/PaneView";
 import "./App.css";
 
@@ -99,7 +99,7 @@ const App: Component = () => {
   // maxRows: max rows that fit vertically
   const maxRows = () => calcMaxRows(gridSize().h);
 
-  const perPage = () => calcPerPage(activeTab()?.panes.length ?? 0, maxCols(), maxRows());
+  const perPage = () => calcPerPage(maxCols(), maxRows());
 
   // cols: columns for the current page — capped by actual panes on this page
   const cols = () => calcCols(pagePanes().length || (activeTab()?.panes.length ?? 1), maxCols());
@@ -107,7 +107,7 @@ const App: Component = () => {
   const totalPages = () => {
     const tab = activeTab();
     if (!tab || tab.panes.length === 0) return 1;
-    return Math.ceil(tab.panes.length / perPage());
+    return pagesDistribution(tab.panes.length, perPage(), maxCols()).length;
   };
 
   const currentPage = () => {
@@ -119,8 +119,11 @@ const App: Component = () => {
   const pagePanes = () => {
     const tab = activeTab();
     if (!tab) return [];
-    const start = currentPage() * perPage();
-    return tab.panes.slice(start, start + perPage());
+    const dist = pagesDistribution(tab.panes.length, perPage(), maxCols());
+    let start = 0;
+    for (let i = 0; i < currentPage(); i++) start += dist[i] ?? 0;
+    const count = dist[currentPage()] ?? 0;
+    return tab.panes.slice(start, start + count);
   };
 
   // rows for the current page: actual pane count on this page, capped by maxRows

@@ -1,7 +1,7 @@
 use axum::{
     body::Body,
     extract::{Path, Query, State},
-    http::StatusCode,
+    http::{Method, StatusCode},
     response::{IntoResponse, Response},
     routing::{get, post},
     Json, Router,
@@ -11,6 +11,7 @@ use std::sync::Arc;
 use tokio::sync::broadcast;
 use tokio_stream::wrappers::BroadcastStream;
 use tokio_stream::StreamExt;
+use tower_http::cors::{Any, CorsLayer};
 
 use crate::service_manager::ServiceManager;
 
@@ -177,6 +178,11 @@ pub async fn bind_pane(
 }
 
 pub fn build_router(mgr: SharedManager) -> Router {
+    let cors = CorsLayer::new()
+        .allow_origin(Any)
+        .allow_methods([Method::GET, Method::POST, Method::OPTIONS])
+        .allow_headers(Any);
+
     Router::new()
         .route("/services/run", post(run_service))
         .route("/services", get(list_services))
@@ -186,5 +192,6 @@ pub fn build_router(mgr: SharedManager) -> Router {
         .route("/tabs", post(create_tab))
         .route("/panes/{id}/split", post(split_pane))
         .route("/panes/{id}/bind", post(bind_pane))
+        .layer(cors)
         .with_state(mgr)
 }

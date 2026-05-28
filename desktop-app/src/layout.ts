@@ -11,17 +11,9 @@ export function calcMaxRows(windowH: number): number {
   return Math.max(1, Math.floor(windowH / MIN_PANE_H));
 }
 
-export function calcPerPage(total: number, maxCols: number, maxRows: number): number {
-  const c = Math.min(maxCols, 3);
-  const maxCap = Math.min(c * Math.min(maxRows, 3), 9);
-  const lastPageOk = (cap: number) => {
-    const last = total % cap === 0 ? cap : total % cap;
-    return last <= 2 || last % c === 0;
-  };
-  for (let cap = maxCap; cap >= c; cap -= c) {
-    if (lastPageOk(cap) && cap * 2 >= total) return cap;
-  }
-  return maxCap;
+/** How many panes fit on one page given the window size. */
+export function calcPerPage(maxCols: number, maxRows: number): number {
+  return maxCols * maxRows;
 }
 
 export function calcCols(panesOnPage: number, maxCols: number): number {
@@ -32,15 +24,31 @@ export function calcRows(panesOnPage: number, cols: number, maxRows: number): nu
   return Math.min(Math.ceil(panesOnPage / cols), maxRows);
 }
 
-/** Returns the pane counts for each page given total panes and a perPage value. */
-export function pagesDistribution(total: number, perPage: number): number[] {
+/**
+ * Returns the pane counts for each page.
+ * All pages except the last are full (perPage).
+ * If the remainder doesn't fill complete rows, it is moved to the last page as-is.
+ * e.g. total=3, maxCols=2, perPage=4 → rem=3, 3%2=1 → page1 gets 2, page2 gets 1 → [2,1]
+ */
+export function pagesDistribution(total: number, perPage: number, maxCols = 1): number[] {
   if (total === 0) return [];
   const pages: number[] = [];
   let rem = total;
   while (rem > 0) {
-    const n = Math.min(perPage, rem);
-    pages.push(n);
-    rem -= n;
+    if (rem <= perPage) {
+      const orphan = rem % maxCols;
+      if (orphan > 0 && rem > maxCols) {
+        // last full rows go on this page, orphan row goes to next page
+        pages.push(rem - orphan);
+        rem = orphan;
+      } else {
+        pages.push(rem);
+        rem = 0;
+      }
+    } else {
+      pages.push(perPage);
+      rem -= perPage;
+    }
   }
   return pages;
 }
