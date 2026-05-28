@@ -7,9 +7,6 @@ import "../popover.css";
 
 const PopoverPage: Component = () => {
   const [tick, setTick] = createSignal(0);
-  const [visible, setVisible] = createSignal(false);
-  let rootRef: HTMLDivElement | undefined;
-  let bodyRef: HTMLDivElement | undefined;
 
   async function applySnapshot() {
     const snapshot = await invoke<unknown[]>("request_snapshot");
@@ -19,36 +16,12 @@ const PopoverPage: Component = () => {
     }
   }
 
-  function syncHeight() {
-    if (!rootRef || !bodyRef) return;
-    const headerH = rootRef.querySelector(".popover-header")?.clientHeight ?? 0;
-    invoke("resize_popover", { height: headerH + bodyRef.scrollHeight }).catch(() => {});
-  }
-
-  async function prepareAndShow() {
-    setVisible(false);
-    await applySnapshot();
-    // Wait two rAFs so SolidJS reactive DOM is fully painted before measuring.
-    await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
-    syncHeight();
-    setVisible(true);
-  }
-
   onMount(async () => {
     await startEventListener();
     listen<string>("omnidev://activate-tab", (e) => setActiveTab(e.payload));
-    listen("omnidev://popover-will-show", () => prepareAndShow());
-    await prepareAndShow();
+    await applySnapshot();
     const id = setInterval(() => setTick((t) => t + 1), 1000);
-
-    const ro = new ResizeObserver(syncHeight);
-    if (rootRef) ro.observe(rootRef);
-    if (bodyRef) ro.observe(bodyRef);
-
-    onCleanup(() => {
-      clearInterval(id);
-      ro.disconnect();
-    });
+    onCleanup(() => clearInterval(id));
   });
 
   const uptime = (startedAt: number) => {
@@ -67,7 +40,7 @@ const PopoverPage: Component = () => {
   }
 
   return (
-    <div ref={rootRef} class="popover-root" style={{ visibility: visible() ? "visible" : "hidden" }}>
+    <div class="popover-root">
       <div class="popover-header">
         <span class="popover-title">OmniDev</span>
         <button class="popover-open-btn" onClick={() => invoke("open_main_window")}>
@@ -75,7 +48,7 @@ const PopoverPage: Component = () => {
         </button>
       </div>
 
-      <div ref={bodyRef} class="popover-body">
+      <div class="popover-body">
       <Show when={services().length === 0}>
         <div class="popover-empty">No services running</div>
       </Show>
