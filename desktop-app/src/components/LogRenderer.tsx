@@ -1,7 +1,7 @@
 import { Component, createSignal, createEffect, onMount, onCleanup, For, untrack } from "solid-js";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { RUN_SEPARATOR } from "../store";
-import { computeWindow } from "../virtualWindow";
+import { computeWindow, ROW_HEIGHT } from "../virtualWindow";
 import { initHighlight, highlightLine, grammarReady, HighlightSpan } from "../highlight";
 import { detectErrorLines } from "../errorDetector";
 
@@ -37,11 +37,6 @@ const LogRenderer: Component<Props> = (props) => {
     if (!containerRef) return;
     programmingScroll = true;
     containerRef.scrollTop = containerRef.scrollHeight;
-    // Update scrollTop signal immediately so computeWindow sees the new position
-    // without waiting for the onScroll event (which is suppressed by programmingScroll).
-    const sh = containerRef.scrollHeight;
-    const ch = containerRef.clientHeight;
-    setScrollTop(Math.max(0, sh - ch));
     setTimeout(() => { programmingScroll = false; }, 0);
   }
 
@@ -49,11 +44,20 @@ const LogRenderer: Component<Props> = (props) => {
     props.ref({ scrollToBottom });
   }
 
-  const win = () => computeWindow({
-    scrollTop: scrollTop(),
-    clientHeight: clientHeight(),
-    lineCount: props.lines.length,
-  });
+  // When autoScroll is on, anchor the window to the bottom using lineCount
+  // directly — scrollTop from the DOM lags behind because layout hasn't
+  // completed yet when new lines arrive. This ensures the bottom lines are
+  // always rendered even before the browser fires a scroll event.
+  const win = () => {
+    const lineCount = props.lines.length;
+    if (autoScroll()) {
+      const ch = clientHeight();
+      const totalHeight = lineCount * ROW_HEIGHT;
+      const st = Math.max(0, totalHeight - ch);
+      return computeWindow({ scrollTop: st, clientHeight: ch, lineCount });
+    }
+    return computeWindow({ scrollTop: scrollTop(), clientHeight: clientHeight(), lineCount });
+  };
 
   createEffect(() => {
     void props.lines.length;
