@@ -15,13 +15,13 @@
 
 		<key>patterns</key>
 		<array>
-			<!-- url path -->
+			<!-- Match URLs first so path rule doesn't match inside them -->
 			<dict>
 				<key>match</key>
-				<string>/[^\s]+(/[^\s]*)</string>
+				<string>\b[a-z]+://\S+</string>
 
 				<key>name</key>
-				<string>log.path</string>
+				<string>constant.language log.constant</string>
 			</dict>
 
 			<!-- ISO dates ("2016-08-23") -->
@@ -51,15 +51,6 @@
 				<string>comment log.date</string>
 			</dict>
 
-			<!-- Git commit hashes of length 40, 10 or 7 -->
-			<dict>
-				<key>match</key>
-				<string>\b([0-9a-fA-F]{40}|[0-9a-fA-F]{10}|[0-9a-fA-F]{7})\b</string>
-
-				<key>name</key>
-				<string>constant.language</string>
-			</dict>
-
 			<!-- Guids -->
 			<dict>
 				<key>match</key>
@@ -78,7 +69,7 @@
 				<string>constant.language log.constant</string>
 			</dict>
 
-			<!-- MAC addresses: 89:A1:23:45:AB:C0, fde8:e767:269c:0:9425:3477:7c8f:7f1a -->
+			<!-- MAC addresses: 89:A1:23:45:AB:C0 -->
 			<dict>
 				<key>match</key>
 				<string>\b([0-9a-fA-F]{2,}[:-])+[0-9a-fA-F]{2,}+\b</string>
@@ -134,17 +125,16 @@
 				<string>string.key, emphasis log.exception</string>
 			</dict>
 
-			<!-- Match Urls -->
+			<!-- File system paths: /foo/bar — only when preceded by space or start of line -->
 			<dict>
 				<key>match</key>
-				<string>\b[a-z]+://\S+\b/?</string>
+				<string>(?&lt;=\s|^)/[^\s]+</string>
 
 				<key>name</key>
-				<string>constant.language log.constant</string>
+				<string>log.path</string>
 			</dict>
 
-			<!-- Match character and . sequences (such as namespaces)
-			as well as file names and extensions (e.g. bar.txt) -->
+			<!-- Match character and . sequences (such as namespaces / file names) -->
 			<dict>
 				<key>match</key>
 				<string>(?<![\w/\\])([\w-]+\.)+([\w-])+(?![\w/\\])</string>
