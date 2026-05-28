@@ -7,6 +7,7 @@ import "../popover.css";
 
 const PopoverPage: Component = () => {
   const [tick, setTick] = createSignal(0);
+  let rootRef: HTMLDivElement | undefined;
 
   async function applySnapshot() {
     const snapshot = await invoke<unknown[]>("request_snapshot");
@@ -16,13 +17,25 @@ const PopoverPage: Component = () => {
     }
   }
 
+  function syncHeight() {
+    if (!rootRef) return;
+    invoke("resize_popover", { height: rootRef.scrollHeight }).catch(() => {});
+  }
+
   onMount(async () => {
     await startEventListener();
     listen<string>("omnidev://activate-tab", (e) => setActiveTab(e.payload));
     listen("omnidev://popover-will-show", () => applySnapshot());
     await applySnapshot();
     const id = setInterval(() => setTick((t) => t + 1), 1000);
-    onCleanup(() => clearInterval(id));
+
+    const ro = new ResizeObserver(syncHeight);
+    if (rootRef) ro.observe(rootRef);
+
+    onCleanup(() => {
+      clearInterval(id);
+      ro.disconnect();
+    });
   });
 
   const uptime = (startedAt: number) => {
@@ -41,7 +54,7 @@ const PopoverPage: Component = () => {
   }
 
   return (
-    <div class="popover-root">
+    <div ref={rootRef} class="popover-root">
       <div class="popover-header">
         <span class="popover-title">OmniDev</span>
         <button class="popover-open-btn" onClick={() => invoke("open_main_window")}>

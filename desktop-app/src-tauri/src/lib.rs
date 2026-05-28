@@ -188,7 +188,7 @@ pub fn run() {
                 _ => {}
             }
         })
-        .invoke_handler(tauri::generate_handler![open_main_window, activate_tab, request_snapshot, set_zoom])
+        .invoke_handler(tauri::generate_handler![open_main_window, activate_tab, request_snapshot, set_zoom, resize_popover])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|app, event| {
@@ -259,6 +259,15 @@ fn activate_tab(app: AppHandle, tab_id: String) {
 fn set_zoom(app: AppHandle, factor: f64) {
     if let Some(win) = app.get_webview_window("main") {
         let _ = win.set_zoom(factor);
+    }
+}
+
+#[tauri::command]
+fn resize_popover(app: AppHandle, height: f64) {
+    const MAX_H: f64 = 560.0;
+    let h = height.clamp(60.0, MAX_H);
+    if let Some(win) = app.get_webview_window("popover") {
+        let _ = win.set_size(LogicalSize::new(POPOVER_W, h));
     }
 }
 
