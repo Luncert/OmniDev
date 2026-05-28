@@ -28,6 +28,10 @@ const ESC_RE = /\x1b\[([0-9;]*)m/g;
 const STRIP_RE = /(\x1b\[[0-9;]*[A-HJKSTfinsu]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[^\x1b\[]|[\x00-\x08\x0b-\x0c\x0e-\x1a\x1c-\x1f\x7f]|\r)/g;
 const URL_RE = /https?:\/\/[^\s\x1b]*/g;
 
+export function stripControls(line: string): string {
+  return line.replace(STRIP_RE, "");
+}
+
 function splitUrls(text: string, base: Omit<AnsiSpan, 'text' | 'url'>): AnsiSpan[] {
   const result: AnsiSpan[] = [];
   let last = 0;
@@ -41,7 +45,7 @@ function splitUrls(text: string, base: Omit<AnsiSpan, 'text' | 'url'>): AnsiSpan
 }
 
 export function parseAnsi(line: string): AnsiSpan[] {
-  line = line.replace(STRIP_RE, "");
+  // stripControls is called by the caller; line here may still have \x1b[Nm color codes
   const spans: AnsiSpan[] = [];
   let fg: string | undefined;
   let bg: string | undefined;

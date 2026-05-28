@@ -1,7 +1,7 @@
 import { Component, createSignal, createEffect, onMount, onCleanup, For, untrack } from "solid-js";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { RUN_SEPARATOR } from "../store";
-import { parseAnsi, AnsiSpan } from "../ansi";
+import { parseAnsi, stripControls, AnsiSpan } from "../ansi";
 import { computeWindow } from "../virtualWindow";
 import { initHighlight, highlightLine, grammarReady, HighlightSpan } from "../highlight";
 
@@ -117,15 +117,16 @@ const LogRenderer: Component<Props> = (props) => {
               const i = () => win().startIdx + localI();
               if (line === RUN_SEPARATOR) return <div class="log-separator" data-idx={i()} />;
 
-              const ansiSpans = parseAnsi(line);
+              const cleaned = stripControls(line);
+              const ansiSpans = parseAnsi(cleaned);
               const hasAnsiColor = ansiSpans.some(s => s.fg || s.bg);
               const hlSpans: HighlightSpan[] = (!hasAnsiColor && ready())
-                ? highlightLine(line)
+                ? highlightLine(cleaned)
                 : [];
 
               return (
                 <div class="log-line" data-idx={i()}>
-                  <RenderLine ansiSpans={ansiSpans} hlSpans={hlSpans} rawLine={line} />
+                  <RenderLine ansiSpans={ansiSpans} hlSpans={hlSpans} rawLine={cleaned} />
                 </div>
               );
             }}
