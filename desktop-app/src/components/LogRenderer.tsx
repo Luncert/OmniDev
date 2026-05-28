@@ -37,6 +37,11 @@ const LogRenderer: Component<Props> = (props) => {
     if (!containerRef) return;
     programmingScroll = true;
     containerRef.scrollTop = containerRef.scrollHeight;
+    // Update scrollTop signal immediately so computeWindow sees the new position
+    // without waiting for the onScroll event (which is suppressed by programmingScroll).
+    const sh = containerRef.scrollHeight;
+    const ch = containerRef.clientHeight;
+    setScrollTop(Math.max(0, sh - ch));
     setTimeout(() => { programmingScroll = false; }, 0);
   }
 
@@ -70,6 +75,7 @@ const LogRenderer: Component<Props> = (props) => {
         if (containerRef) {
           programmingScroll = true;
           containerRef.scrollTop = props.initialScrollTop!;
+          setScrollTop(props.initialScrollTop!);
           setTimeout(() => { programmingScroll = false; }, 0);
         }
       });
