@@ -1,7 +1,6 @@
 import { Component, createSignal, createEffect, onMount, onCleanup, For, untrack } from "solid-js";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { RUN_SEPARATOR } from "../store";
-import { parseAnsi, stripControls, AnsiSpan } from "../ansi";
 import { computeWindow } from "../virtualWindow";
 import { initHighlight, highlightLine, grammarReady, HighlightSpan } from "../highlight";
 
@@ -28,7 +27,6 @@ const LogRenderer: Component<Props> = (props) => {
   const [autoScroll, setAutoScroll] = createSignal(props.initialAutoScroll ?? true);
   const [scrollTop, setScrollTop] = createSignal(props.initialScrollTop ?? 0);
   const [clientHeight, setClientHeight] = createSignal(300);
-  // Trigger a re-render once the grammar finishes loading (first mount only)
   const [ready, setReady] = createSignal(grammarReady);
   initHighlight().then(() => setReady(true)).catch(() => {});
 
@@ -117,16 +115,11 @@ const LogRenderer: Component<Props> = (props) => {
               const i = () => win().startIdx + localI();
               if (line === RUN_SEPARATOR) return <div class="log-separator" data-idx={i()} />;
 
-              const cleaned = stripControls(line);
-              const ansiSpans = parseAnsi(cleaned);
-              const hasAnsiColor = ansiSpans.some(s => s.fg || s.bg);
-              const hlSpans: HighlightSpan[] = (!hasAnsiColor && ready())
-                ? highlightLine(cleaned)
-                : [];
+              const hlSpans: HighlightSpan[] = ready() ? highlightLine(line) : [];
 
               return (
                 <div class="log-line" data-idx={i()}>
-                  <RenderLine ansiSpans={ansiSpans} hlSpans={hlSpans} rawLine={cleaned} />
+                  <RenderLine line={line} hlSpans={hlSpans} />
                 </div>
               );
             }}
@@ -139,88 +132,64 @@ const LogRenderer: Component<Props> = (props) => {
 };
 
 // ── RenderLine ────────────────────────────────────────────────────────────────
-// Renders a line by merging ANSI spans (which carry fg/bg/url) with syntax-
-// highlight spans (which carry CSS class, indexed into the raw line).
-// Strategy: walk the raw line character by character using both span lists.
 
-interface Chunk {
-  text: string;
-  fg?: string;
-  bg?: string;
-  bold?: boolean;
-  dim?: boolean;
-  url?: string;
-  cls?: string;
-}
+const URL_RE = /https?:\/\/[^\s]*/g;
 
-function buildChunks(rawLine: string, ansiSpans: AnsiSpan[], hlSpans: HighlightSpan[]): Chunk[] {
-  // Build per-character annotation arrays
-  const len = rawLine.length;
-  // ansi attributes per char: index into ansiSpans
-  const ansiIdx = new Int32Array(len).fill(-1);
-  let pos = 0;
-  for (let ai = 0; ai < ansiSpans.length; ai++) {
-    const span = ansiSpans[ai];
-    for (let c = 0; c < span.text.length && pos < len; c++, pos++) {
-      ansiIdx[pos] = ai;
-    }
-  }
-
-  // hl class per char
+function RenderLine(props: { line: string; hlSpans: HighlightSpan[] }) {
+  // Build per-character highlight class array
+  const len = props.line.length;
   const hlCls = new Array<string | undefined>(len).fill(undefined);
-  for (const hl of hlSpans) {
+  for (const hl of props.hlSpans) {
     for (let c = hl.start; c < hl.end && c < len; c++) {
       hlCls[c] = hl.cls;
     }
   }
 
-  // Merge into chunks: emit a new chunk whenever either ansiIdx or hlCls changes
+  // Merge into chunks: emit new chunk when class changes or URL boundary
+  interface Chunk { text: string; cls?: string; url?: string }
   const chunks: Chunk[] = [];
+
+  // First pass: split by highlight class boundaries
   let start = 0;
   for (let c = 1; c <= len; c++) {
-    const same = c < len
-      && ansiIdx[c] === ansiIdx[c - 1]
-      && hlCls[c] === hlCls[c - 1];
+    const same = c < len && hlCls[c] === hlCls[c - 1];
     if (!same) {
-      const ai = ansiIdx[start];
-      const span = ai >= 0 ? ansiSpans[ai] : undefined;
-      chunks.push({
-        text: rawLine.slice(start, c),
-        fg: span?.fg,
-        bg: span?.bg,
-        bold: span?.bold,
-        dim: span?.dim,
-        url: span?.url,
-        cls: hlCls[start],
-      });
+      chunks.push({ text: props.line.slice(start, c), cls: hlCls[start] });
       start = c;
     }
   }
-  return chunks;
-}
 
-function RenderLine(props: { ansiSpans: AnsiSpan[]; hlSpans: HighlightSpan[]; rawLine: string }) {
-  const chunks = buildChunks(props.rawLine, props.ansiSpans, props.hlSpans);
+  // Second pass: within each chunk, split out URLs
+  const final: Chunk[] = [];
+  for (const chunk of chunks) {
+    URL_RE.lastIndex = 0;
+    let last = 0;
+    let found = false;
+    for (const m of chunk.text.matchAll(URL_RE)) {
+      found = true;
+      if (m.index! > last) final.push({ text: chunk.text.slice(last, m.index), cls: chunk.cls });
+      final.push({ text: m[0], cls: chunk.cls, url: m[0] });
+      last = m.index! + m[0].length;
+    }
+    if (!found) {
+      final.push(chunk);
+    } else if (last < chunk.text.length) {
+      final.push({ text: chunk.text.slice(last), cls: chunk.cls });
+    }
+  }
+
   return (
-    <For each={chunks}>
+    <For each={final}>
       {(chunk) => {
-        const style: Record<string, string> = {};
-        if (chunk.fg) style.color = chunk.fg;
-        if (chunk.bg) style["background-color"] = chunk.bg;
-        if (chunk.bold) style["font-weight"] = "bold";
-        if (chunk.dim) style.opacity = "0.6";
-
         if (chunk.url) {
           return (
-            <span style={style} class={`log-url${chunk.cls ? ` ${chunk.cls}` : ""}`}
+            <span class={`log-url${chunk.cls ? ` ${chunk.cls}` : ""}`}
               onClick={(e) => { if (e.metaKey) { e.preventDefault(); void openUrl(chunk.url!); } }}>
               {chunk.text}
             </span>
           );
         }
-        if (chunk.cls || Object.keys(style).length > 0) {
-          return <span style={style} class={chunk.cls}>{chunk.text}</span>;
-        }
+        if (chunk.cls) return <span class={chunk.cls}>{chunk.text}</span>;
         return <span>{chunk.text}</span>;
       }}
     </For>

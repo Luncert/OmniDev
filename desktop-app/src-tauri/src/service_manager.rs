@@ -172,7 +172,8 @@ impl ServiceManager {
         let app = self.app.clone();
         std::thread::spawn(move || {
             let buf = BufReader::new(reader);
-            for line in buf.lines().map_while(Result::ok) {
+            for raw in buf.lines().map_while(Result::ok) {
+                let line = strip_ansi(&raw);
                 {
                     let mut svcs = services.lock().unwrap();
                     if let Some(svc) = svcs.get_mut(&id) {
@@ -340,4 +341,62 @@ fn kill_process_group(pid: u32) {
     unsafe {
         libc::kill(pgid, libc::SIGKILL);
     }
+}
+
+/// Strip ANSI/VT escape sequences from a line, keeping only printable text.
+fn strip_ansi(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            // ESC sequences
+            0x1b => {
+                i += 1;
+                match bytes.get(i) {
+                    // CSI: ESC [ ... final-byte (0x40–0x7E)
+                    Some(b'[') => {
+                        i += 1;
+                        while i < bytes.len() && !(0x40..=0x7e).contains(&bytes[i]) {
+                            i += 1;
+                        }
+                        i += 1; // skip final byte
+                    }
+                    // OSC: ESC ] ... BEL or ESC backslash
+                    Some(b']') => {
+                        i += 1;
+                        while i < bytes.len() {
+                            if bytes[i] == 0x07 {
+                                i += 1;
+                                break;
+                            }
+                            if bytes[i] == 0x1b && bytes.get(i + 1) == Some(&b'\\') {
+                                i += 2;
+                                break;
+                            }
+                            i += 1;
+                        }
+                    }
+                    // Any other ESC sequence: skip one more byte
+                    Some(_) => { i += 1; }
+                    None => {}
+                }
+            }
+            // C1 CSI (0x9B): skip until final byte
+            0x9b => {
+                i += 1;
+                while i < bytes.len() && !(0x40..=0x7e).contains(&bytes[i]) {
+                    i += 1;
+                }
+                i += 1;
+            }
+            // CR — skip
+            b'\r' => { i += 1; }
+            // Other control chars (keep tab, keep printable)
+            c if c < 0x20 && c != b'\t' => { i += 1; }
+            // Normal byte — keep
+            b => { out.push(b); i += 1; }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
