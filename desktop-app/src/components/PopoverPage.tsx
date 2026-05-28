@@ -9,6 +9,8 @@ const PopoverPage: Component = () => {
   const [tick, setTick] = createSignal(0);
   let rootRef: HTMLDivElement | undefined;
 
+  let bodyRef: HTMLDivElement | undefined;
+
   async function applySnapshot() {
     const snapshot = await invoke<unknown[]>("request_snapshot");
     resetState();
@@ -18,8 +20,10 @@ const PopoverPage: Component = () => {
   }
 
   function syncHeight() {
-    if (!rootRef) return;
-    invoke("resize_popover", { height: rootRef.scrollHeight }).catch(() => {});
+    if (!rootRef || !bodyRef) return;
+    // header height + natural body content height (scrollHeight ignores overflow:auto clipping)
+    const headerH = rootRef.querySelector(".popover-header")?.clientHeight ?? 0;
+    invoke("resize_popover", { height: headerH + bodyRef.scrollHeight }).catch(() => {});
   }
 
   onMount(async () => {
@@ -31,6 +35,7 @@ const PopoverPage: Component = () => {
 
     const ro = new ResizeObserver(syncHeight);
     if (rootRef) ro.observe(rootRef);
+    if (bodyRef) ro.observe(bodyRef);
 
     onCleanup(() => {
       clearInterval(id);
@@ -62,6 +67,7 @@ const PopoverPage: Component = () => {
         </button>
       </div>
 
+      <div ref={bodyRef} class="popover-body">
       <Show when={services().length === 0}>
         <div class="popover-empty">No services running</div>
       </Show>
@@ -101,6 +107,7 @@ const PopoverPage: Component = () => {
           );
         }}
       </For>
+      </div>
     </div>
   );
 };
