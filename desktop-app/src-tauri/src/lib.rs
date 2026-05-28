@@ -113,8 +113,14 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![open_main_window, activate_tab, request_snapshot, set_zoom])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app, event| {
+            if let tauri::RunEvent::ExitRequested { .. } = event {
+                let mgr = app.state::<Arc<service_manager::ServiceManager>>();
+                mgr.stop_all();
+            }
+        });
 }
 
 fn toggle_popover(app: &AppHandle, x: f64, y: f64) {
