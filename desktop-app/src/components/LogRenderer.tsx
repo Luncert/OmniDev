@@ -3,6 +3,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { RUN_SEPARATOR } from "../store";
 import { computeWindow } from "../virtualWindow";
 import { initHighlight, highlightLine, grammarReady, HighlightSpan } from "../highlight";
+import { detectErrorLines } from "../errorDetector";
 
 interface Props {
   lines: string[];
@@ -105,6 +106,10 @@ const LogRenderer: Component<Props> = (props) => {
     return props.lines.slice(startIdx, endIdx);
   };
 
+  // Error block detection runs on the full lines array (not just visible window)
+  // so block boundaries are always correct even at scroll edges.
+  const errorLines = () => detectErrorLines(props.lines);
+
   return (
     <div ref={wrapRef} class="log-renderer-wrap">
       <div ref={containerRef} class="log-renderer" onScroll={onScroll}>
@@ -115,10 +120,11 @@ const LogRenderer: Component<Props> = (props) => {
               const i = () => win().startIdx + localI();
               if (line === RUN_SEPARATOR) return <div class="log-separator" data-idx={i()} />;
 
+              const isError = errorLines().has(i());
               const hlSpans: HighlightSpan[] = ready() ? highlightLine(line) : [];
 
               return (
-                <div class="log-line" data-idx={i()}>
+                <div class={`log-line${isError ? " log-line--error" : ""}`} data-idx={i()}>
                   <RenderLine line={line} hlSpans={hlSpans} />
                 </div>
               );

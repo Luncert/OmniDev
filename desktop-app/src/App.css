@@ -320,6 +320,10 @@ body,
   word-break: break-all;
 }
 
+.log-line--error {
+  background: rgba(239, 68, 68, 0.12);
+}
+
 .jump-to-bottom {
   display: none;
 }
