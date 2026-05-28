@@ -94,7 +94,9 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
-            let icon = app.default_window_icon().unwrap().clone();
+            let icon = tauri::image::Image::from_bytes(
+                include_bytes!("../icons/tray-icon.png")
+            ).expect("tray-icon.png failed to load");
 
             let quit_item = MenuItem::with_id(app, "quit", "Quit OmniDev", true, None::<&str>)?;
             let tray_menu = Menu::with_items(app, &[&quit_item])?;
