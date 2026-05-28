@@ -21,18 +21,19 @@ const ANSI_BG: Record<number, string> = {
   104: "#729fcf", 105: "#ad7fa8", 106: "#34e2e2", 107: "#eeeeec",
 };
 
-const ESC_RE = /\x1b\[([0-9;]*)m/g;
 // Strip non-color escape sequences and bare control chars.
-// \x1b (ESC=0x1b) is excluded from the bare-control range so color codes survive.
-// CSI final-byte list excludes 'm' so \x1b[Nm color codes are left for ESC_RE.
-const STRIP_RE = /(\x1b\[[0-9;]*[A-HJKSTfinsu]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[^\x1b\[]|[\x00-\x08\x0b-\x0c\x0e-\x1a\x1c-\x1f\x7f]|\r)/g;
-const URL_RE = /https?:\/\/[^\s\x1b]*/g;
+// \x1b excluded from bare-control range so \x1b[Nm color codes survive.
+// \x9b (C1 CSI) handled as a full sequence before the bare C1 range.
+const STRIP_SRC = String.raw`(\x1b\[[0-9;]*[A-HJKSTfinsu]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[^\x1b\[]|\x9b[0-9;]*[A-Za-z]|[\x00-\x08\x0b-\x0c\x0e-\x1a\x1c-\x1f\x7f-\x9f]|\r)`;
+const ESC_SRC = String.raw`\x1b\[([0-9;]*)m`;
+const URL_SRC = String.raw`https?://[^\s\x1b]*`;
 
 export function stripControls(line: string): string {
-  return line.replace(STRIP_RE, "");
+  return line.replace(new RegExp(STRIP_SRC, "g"), "");
 }
 
-function splitUrls(text: string, base: Omit<AnsiSpan, 'text' | 'url'>): AnsiSpan[] {
+function splitUrls(text: string, base: Omit<AnsiSpan, "text" | "url">): AnsiSpan[] {
+  const URL_RE = new RegExp(URL_SRC, "g");
   const result: AnsiSpan[] = [];
   let last = 0;
   for (const m of text.matchAll(URL_RE)) {
@@ -45,7 +46,7 @@ function splitUrls(text: string, base: Omit<AnsiSpan, 'text' | 'url'>): AnsiSpan
 }
 
 export function parseAnsi(line: string): AnsiSpan[] {
-  // stripControls is called by the caller; line here may still have \x1b[Nm color codes
+  const ESC_RE = new RegExp(ESC_SRC, "g");
   const spans: AnsiSpan[] = [];
   let fg: string | undefined;
   let bg: string | undefined;
