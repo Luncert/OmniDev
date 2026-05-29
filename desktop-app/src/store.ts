@@ -1,4 +1,5 @@
 import { createStore, produce } from "solid-js/store";
+import { emit } from "@tauri-apps/api/event";
 
 export type ServiceState = "running" | "stopped" | "crashed";
 
@@ -275,6 +276,7 @@ export function removePane(paneId: string) {
       }
     })
   );
+  emit("omnidev://remove-pane", paneId).catch(() => {});
 }
 
 export function removeTab(tabId: string) {

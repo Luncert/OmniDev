@@ -2,7 +2,7 @@ import { Component, For, Show, createSignal, onMount, onCleanup } from "solid-js
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { startEventListener, dispatchEvent } from "../events";
-import { state, setActiveTab, resetState } from "../store";
+import { state, setActiveTab, resetState, removePane } from "../store";
 import "../popover.css";
 
 const PopoverPage: Component = () => {
@@ -19,6 +19,7 @@ const PopoverPage: Component = () => {
   onMount(async () => {
     await startEventListener();
     listen<string>("omnidev://activate-tab", (e) => setActiveTab(e.payload));
+    listen<string>("omnidev://remove-pane", (e) => removePane(e.payload));
     await applySnapshot();
     const id = setInterval(() => setTick((t) => t + 1), 1000);
     onCleanup(() => clearInterval(id));
