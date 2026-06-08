@@ -1,9 +1,10 @@
-import { Component, createSignal, createEffect, onMount, onCleanup, For, untrack } from "solid-js";
+import { Component, createSignal, createEffect, createMemo, onMount, onCleanup, For, untrack } from "solid-js";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { RUN_SEPARATOR } from "../store";
-import { computeVarWindow, ROW_HEIGHT } from "../virtualWindow";
+import { computeVarWindow } from "../virtualWindow";
 import { initHighlight, highlightLine, grammarReady, HighlightSpan } from "../highlight";
 import { detectErrorLines } from "../errorDetector";
+import { LineLayout } from "../lineLayout";
 
 interface Props {
   lines: string[];
@@ -31,29 +32,14 @@ const LogRenderer: Component<Props> = (props) => {
   const [ready, setReady] = createSignal(grammarReady);
   initHighlight().then(() => setReady(true)).catch(() => {});
 
-  // Measurement version — bumped when ResizeObserver updates rowHeights/rowOffsets.
-  // Reading this in win() makes it re-run after each measurement batch.
-  const [measureVersion, setMeasureVersion] = createSignal(0);
+  // Bumped whenever LineLayout finishes a measurement batch (width change or
+  // new lines), so win() re-runs with updated offsets.
+  const [layoutVersion, setLayoutVersion] = createSignal(0);
 
-  // Mutable (not reactive) height/offset arrays.
-  // rowHeights[i] = actual pixel height of lines[i] (default ROW_HEIGHT until measured).
-  // rowOffsets[i] = cumulative sum of heights[0..i-1]; length = lineCount + 1.
-  let rowHeights: number[] = [];
-  let rowOffsets: number[] = [0];
-
-  function resetHeights(lineCount: number) {
-    rowHeights = new Array(lineCount).fill(ROW_HEIGHT);
-    rowOffsets = new Array(lineCount + 1);
-    rowOffsets[0] = 0;
-    for (let i = 0; i < lineCount; i++) rowOffsets[i + 1] = rowOffsets[i] + ROW_HEIGHT;
-  }
-
-  function growHeights(oldCount: number, newCount: number) {
-    for (let i = oldCount; i < newCount; i++) {
-      rowHeights.push(ROW_HEIGHT);
-      rowOffsets.push(rowOffsets[i] + ROW_HEIGHT);
-    }
-  }
+  // Pre-computed layout — heights measured offline via Canvas measureText.
+  // This decouples measurement from rendering so the virtual window is always
+  // accurate before scrolling, eliminating blank areas on fast scroll.
+  const layout = new LineLayout();
 
   let programmingScroll = false;
 
@@ -68,27 +54,17 @@ const LogRenderer: Component<Props> = (props) => {
     props.ref({ scrollToBottom });
   }
 
-  // When autoScroll is on, anchor the virtual window to the bottom using
-  // measured rowOffsets so that the correct rows are rendered before the DOM
-  // fires a scroll event (which lags behind layout).
   const win = () => {
-    measureVersion(); // re-run when ResizeObserver reports new heights
+    layoutVersion(); // re-run when layout is updated
     const lineCount = props.lines.length;
-    // Keep rowHeights/rowOffsets in sync with lines array size.
-    if (rowHeights.length > lineCount) {
-      resetHeights(lineCount);
-    } else if (rowHeights.length < lineCount) {
-      growHeights(rowHeights.length, lineCount);
-    }
     const ch = clientHeight();
+    const offsets = layout.rowOffsets;
+
     if (autoScroll()) {
-      // Use measured total height instead of lineCount * ROW_HEIGHT — this is
-      // the key fix: long wrapped lines make scrollHeight >> lineCount * ROW_HEIGHT,
-      // so without this correction topPadHeight jumps backward near the bottom.
-      const st = Math.max(0, rowOffsets[lineCount] - ch);
-      return computeVarWindow({ scrollTop: st, clientHeight: ch, lineCount, offsets: rowOffsets });
+      const st = Math.max(0, layout.totalHeight - ch);
+      return computeVarWindow({ scrollTop: st, clientHeight: ch, lineCount, offsets });
     }
-    return computeVarWindow({ scrollTop: scrollTop(), clientHeight: ch, lineCount, offsets: rowOffsets });
+    return computeVarWindow({ scrollTop: scrollTop(), clientHeight: ch, lineCount, offsets });
   };
 
   createEffect(() => {
@@ -98,40 +74,42 @@ const LogRenderer: Component<Props> = (props) => {
     }
   });
 
-  // Single ResizeObserver for all visible row elements.
-  let rowRO: ResizeObserver | undefined;
+  // Keep layout in sync with lines array.
+  // Uses untrack to avoid making this effect re-run on layoutVersion changes.
+  createEffect(() => {
+    const lines = props.lines;
+    const lineCount = lines.length;
+    const layoutCount = untrack(() => layout.rowHeights.length);
+
+    if (lineCount === 0) {
+      layout.reset();
+      setLayoutVersion(v => v + 1);
+    } else if (lineCount > layoutCount) {
+      layout.append(lines, layoutCount);
+      setLayoutVersion(v => v + 1);
+    } else if (lineCount < layoutCount) {
+      // Lines were truncated (ring buffer shift) — full rebuild.
+      layout.rebuildAll(lines);
+      setLayoutVersion(v => v + 1);
+    }
+  });
 
   onMount(() => {
     if (!wrapRef) return;
 
-    // Container height observer (unchanged).
-    const containerRO = new ResizeObserver(() => {
+    const ro = new ResizeObserver(() => {
       const h = wrapRef!.clientHeight;
       if (h !== clientHeight()) setClientHeight(h);
-    });
-    containerRO.observe(wrapRef);
 
-    // Row height observer — shared across all visible rows.
-    rowRO = new ResizeObserver((entries) => {
-      let minChangedIdx = Infinity;
-      for (const entry of entries) {
-        const el = entry.target as HTMLElement;
-        const idx = parseInt(el.dataset.idx ?? "-1", 10);
-        if (idx < 0 || idx >= rowHeights.length) continue;
-        const newH = entry.borderBoxSize?.[0]?.blockSize ?? (el as HTMLElement).offsetHeight;
-        if (newH !== rowHeights[idx]) {
-          rowHeights[idx] = newH;
-          if (idx < minChangedIdx) minChangedIdx = idx;
-        }
-      }
-      if (minChangedIdx < Infinity) {
-        // Rebuild offsets from the first changed index forward (O(N) but N ≤ 10k).
-        for (let i = minChangedIdx; i < rowHeights.length; i++) {
-          rowOffsets[i + 1] = rowOffsets[i] + rowHeights[i];
-        }
-        setMeasureVersion(v => v + 1);
+      // Available width = container width minus horizontal padding (10px each side).
+      const w = wrapRef!.clientWidth - 20;
+      if (w > 0) {
+        layout.setWidth(w);
+        layout.rebuildAll(props.lines);
+        setLayoutVersion(v => v + 1);
       }
     });
+    ro.observe(wrapRef);
 
     if (!(props.initialAutoScroll ?? true) && (props.initialScrollTop ?? 0) > 0) {
       requestAnimationFrame(() => {
@@ -144,10 +122,7 @@ const LogRenderer: Component<Props> = (props) => {
       });
     }
 
-    onCleanup(() => {
-      containerRO.disconnect();
-      rowRO?.disconnect();
-    });
+    onCleanup(() => ro.disconnect());
   });
 
   function onScroll() {
@@ -178,9 +153,9 @@ const LogRenderer: Component<Props> = (props) => {
     return props.lines.slice(startIdx, endIdx);
   };
 
-  // Error block detection runs on the full lines array (not just visible window)
-  // so block boundaries are always correct even at scroll edges.
-  const errorLines = () => detectErrorLines(props.lines);
+  // Error block detection: memoized so it only re-runs when lines array changes,
+  // not on every scroll event.
+  const errorLines = createMemo(() => detectErrorLines(props.lines));
 
   return (
     <div ref={wrapRef} class="log-renderer-wrap">
@@ -190,20 +165,13 @@ const LogRenderer: Component<Props> = (props) => {
           <For each={visibleLines()}>
             {(line, localI) => {
               const i = () => win().startIdx + localI();
-              let rowEl: HTMLDivElement | undefined;
-
-              onMount(() => { if (rowEl && rowRO) rowRO.observe(rowEl); });
-              onCleanup(() => { if (rowEl && rowRO) rowRO.unobserve(rowEl); });
-
-              if (line === RUN_SEPARATOR) {
-                return <div ref={rowEl} class="log-separator" data-idx={i()} />;
-              }
+              if (line === RUN_SEPARATOR) return <div class="log-separator" data-idx={i()} />;
 
               const isError = errorLines().has(i());
               const hlSpans: HighlightSpan[] = ready() ? highlightLine(line) : [];
 
               return (
-                <div ref={rowEl} class={`log-line${isError ? " log-line--error" : ""}`} data-idx={i()}>
+                <div class={`log-line${isError ? " log-line--error" : ""}`} data-idx={i()}>
                   <RenderLine line={line} hlSpans={hlSpans} />
                 </div>
               );
@@ -221,7 +189,6 @@ const LogRenderer: Component<Props> = (props) => {
 const URL_RE = /https?:\/\/[^\s]*/g;
 
 function RenderLine(props: { line: string; hlSpans: HighlightSpan[] }) {
-  // Build per-character highlight class array
   const len = props.line.length;
   const hlCls = new Array<string | undefined>(len).fill(undefined);
   for (const hl of props.hlSpans) {
@@ -230,11 +197,9 @@ function RenderLine(props: { line: string; hlSpans: HighlightSpan[] }) {
     }
   }
 
-  // Merge into chunks: emit new chunk when class changes or URL boundary
   interface Chunk { text: string; cls?: string; url?: string }
   const chunks: Chunk[] = [];
 
-  // First pass: split by highlight class boundaries
   let start = 0;
   for (let c = 1; c <= len; c++) {
     const same = c < len && hlCls[c] === hlCls[c - 1];
@@ -244,7 +209,6 @@ function RenderLine(props: { line: string; hlSpans: HighlightSpan[] }) {
     }
   }
 
-  // Second pass: within each chunk, split out URLs
   const final: Chunk[] = [];
   for (const chunk of chunks) {
     URL_RE.lastIndex = 0;

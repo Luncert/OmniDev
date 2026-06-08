@@ -10,7 +10,6 @@ use tauri::{
 };
 
 const POPOVER_W: f64 = 320.0;
-const POPOVER_H: f64 = 480.0;
 
 // ── Window state persistence ──────────────────────────────────────────────────
 
@@ -94,7 +93,9 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
-            let icon = app.default_window_icon().unwrap().clone();
+            let icon = tauri::image::Image::from_bytes(
+                include_bytes!("../icons/tray-icon.png")
+            ).expect("tray-icon.png failed to load");
 
             let quit_item = MenuItem::with_id(app, "quit", "Quit OmniDev", true, None::<&str>)?;
             let tray_menu = Menu::with_items(app, &[&quit_item])?;
@@ -188,7 +189,7 @@ pub fn run() {
                 _ => {}
             }
         })
-        .invoke_handler(tauri::generate_handler![open_main_window, activate_tab, request_snapshot, set_zoom, resize_popover])
+        .invoke_handler(tauri::generate_handler![open_main_window, activate_tab, request_snapshot, set_zoom])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|app, event| {
@@ -201,7 +202,6 @@ pub fn run() {
 }
 
 fn toggle_popover(app: &AppHandle, x: f64, y: f64) {
-    use tauri::Emitter;
     if let Some(popover) = app.get_webview_window("popover") {
         if popover.is_visible().unwrap_or(false) {
             let _ = popover.hide();
@@ -209,24 +209,20 @@ fn toggle_popover(app: &AppHandle, x: f64, y: f64) {
             let _ = popover.set_position(LogicalPosition::new(x, y));
             let _ = popover.show();
             let _ = popover.set_focus();
-            let _ = popover.emit("omnidev://popover-will-show", ());
         }
     } else {
         let win = WebviewWindowBuilder::new(app, "popover", WebviewUrl::App("popover.html".into()))
             .title("")
-            .inner_size(POPOVER_W, POPOVER_H)
+            .inner_size(POPOVER_W, 480.0)
             .resizable(false)
             .decorations(false)
             .transparent(true)
             .always_on_top(true)
             .skip_taskbar(true)
-            .visible(false)
             .build();
         if let Ok(w) = win {
             let _ = w.set_position(LogicalPosition::new(x, y));
-            let _ = w.show();
             let _ = w.set_focus();
-            let _ = w.emit("omnidev://popover-will-show", ());
         }
     }
 }
@@ -259,15 +255,6 @@ fn activate_tab(app: AppHandle, tab_id: String) {
 fn set_zoom(app: AppHandle, factor: f64) {
     if let Some(win) = app.get_webview_window("main") {
         let _ = win.set_zoom(factor);
-    }
-}
-
-#[tauri::command]
-fn resize_popover(app: AppHandle, height: f64) {
-    const MAX_H: f64 = 560.0;
-    let h = height.clamp(60.0, MAX_H);
-    if let Some(win) = app.get_webview_window("popover") {
-        let _ = win.set_size(LogicalSize::new(POPOVER_W, h));
     }
 }
 

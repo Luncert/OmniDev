@@ -11,7 +11,7 @@
 html,
 body,
 #root {
-  height: auto;
+  height: 100%;
   overflow: hidden;
   background: transparent;
   color: var(--color-text-primary);
@@ -29,6 +29,7 @@ body,
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  height: 100%;
 }
 
 /* ── Header ────────────────────────────────────── */
@@ -62,6 +63,12 @@ body,
 }
 
 /* ── Body ──────────────────────────────────────── */
+.popover-body {
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+}
+
 .popover-empty {
   padding: 20px 14px;
   color: var(--color-text-secondary);

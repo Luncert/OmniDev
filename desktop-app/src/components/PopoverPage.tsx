@@ -2,12 +2,11 @@ import { Component, For, Show, createSignal, onMount, onCleanup } from "solid-js
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { startEventListener, dispatchEvent } from "../events";
-import { state, setActiveTab, resetState } from "../store";
+import { state, setActiveTab, resetState, removePane } from "../store";
 import "../popover.css";
 
 const PopoverPage: Component = () => {
   const [tick, setTick] = createSignal(0);
-  let rootRef: HTMLDivElement | undefined;
 
   async function applySnapshot() {
     const snapshot = await invoke<unknown[]>("request_snapshot");
@@ -17,25 +16,13 @@ const PopoverPage: Component = () => {
     }
   }
 
-  function syncHeight() {
-    if (!rootRef) return;
-    invoke("resize_popover", { height: rootRef.scrollHeight }).catch(() => {});
-  }
-
   onMount(async () => {
     await startEventListener();
     listen<string>("omnidev://activate-tab", (e) => setActiveTab(e.payload));
-    listen("omnidev://popover-will-show", () => applySnapshot());
+    listen<string>("omnidev://remove-pane", (e) => removePane(e.payload));
     await applySnapshot();
     const id = setInterval(() => setTick((t) => t + 1), 1000);
-
-    const ro = new ResizeObserver(syncHeight);
-    if (rootRef) ro.observe(rootRef);
-
-    onCleanup(() => {
-      clearInterval(id);
-      ro.disconnect();
-    });
+    onCleanup(() => clearInterval(id));
   });
 
   const uptime = (startedAt: number) => {
@@ -54,7 +41,7 @@ const PopoverPage: Component = () => {
   }
 
   return (
-    <div ref={rootRef} class="popover-root">
+    <div class="popover-root">
       <div class="popover-header">
         <span class="popover-title">OmniDev</span>
         <button class="popover-open-btn" onClick={() => invoke("open_main_window")}>
@@ -62,6 +49,7 @@ const PopoverPage: Component = () => {
         </button>
       </div>
 
+      <div class="popover-body">
       <Show when={services().length === 0}>
         <div class="popover-empty">No services running</div>
       </Show>
@@ -101,6 +89,7 @@ const PopoverPage: Component = () => {
           );
         }}
       </For>
+      </div>
     </div>
   );
 };

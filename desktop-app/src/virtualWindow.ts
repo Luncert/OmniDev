@@ -54,12 +54,14 @@ export function binarySearchOffset(offsets: number[], targetPx: number): number 
   return lo;
 }
 
-export function computeVarWindow({ scrollTop, lineCount, offsets }: VarWindowInput): WindowResult {
+export function computeVarWindow({ scrollTop, clientHeight, lineCount, offsets }: VarWindowInput): WindowResult {
   const startIdx = Math.max(0, binarySearchOffset(offsets, Math.max(0, scrollTop - OVERSCAN_PX)));
+  const endIdx = Math.min(lineCount, binarySearchOffset(offsets, scrollTop + clientHeight + OVERSCAN_PX) + 1);
+  const bottomPadHeight = offsets[lineCount] - offsets[endIdx];
   return {
     startIdx,
-    endIdx: lineCount,
+    endIdx,
     topPadHeight: offsets[startIdx],
-    bottomPadHeight: 0,
+    bottomPadHeight,
   };
 }
